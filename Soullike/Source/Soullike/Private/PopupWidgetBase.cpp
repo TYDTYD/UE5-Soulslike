@@ -9,12 +9,22 @@ UPopupWidgetBase::UPopupWidgetBase(const FObjectInitializer& ObjectInitializer) 
 void UPopupWidgetBase::OpenPopup()
 {
     SetVisibility(ESlateVisibility::Visible);
-    OnPopupOpened();
+    NativeOnPopupOpened();
 }
 
 void UPopupWidgetBase::ClosePopup()
 {
     SetVisibility(ESlateVisibility::Collapsed);
+    NativeOnPopupClosed();
+}
+
+void UPopupWidgetBase::NativeOnPopupOpened()
+{
+    OnPopupOpened();
+}
+
+void UPopupWidgetBase::NativeOnPopupClosed()
+{
     OnPopupClosed();
 }
 

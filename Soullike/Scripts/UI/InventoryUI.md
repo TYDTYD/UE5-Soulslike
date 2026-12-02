@@ -1,32 +1,61 @@
 # Inventory and looting widgets
 
-## Shared hierarchy
+## Native inventory hierarchy
 
-- `WBP_Inventory` and `WBP_InteractInventory` derive from `WBP_PopupBase` (native parent `UPopupWidgetBase`). Both fill its `Content` named slot.
-- CloseButton continues to call inherited `OnClickClose`, so closing goes through `RequestClose` and the popup manager rather than `RemoveFromParent`.
-- Both screens use `/Game/UI/WBP_InventoryItem` for bag and pocket cells. The looting target uses the same class.
-- `WBP_InventoryItem` contains ItemButton, ItemIcon, QuantityText, and ItemNameText. ItemButton emits OnItemSelected. Empty cells default to disabled with hidden icons and empty labels. The existing ItemSize, GridPosition, and bIsRotated variables are preserved.
+Migration was applied and saved on 2026-12-02 after the user built the native classes.
 
-## Loot screen binding points
+- WBP_Inventory derives directly from UInventoryWidget : UPopupWidgetBase.
+- WBP_InventoryItem derives from UInventoryItemWidget : UUserWidget.
+- WBP_InteractInventory still derives from WBP_PopupBase, which remains necessary
+  for other popups. It embeds the same native-backed item widget.
+- InventoryScale was promoted from inherited Content to the local root,
+  preserving all 102 widgets, including 32 bag cells and six pocket cells.
+- Blueprint RefreshInventory/SetItemData, click handlers, OnItemSelected and
+  Item Data were removed. EventGraphs are empty. ItemSize, GridPosition and
+  bIsRotated remain as layout variables.
 
-The 1920x1080 design scales through InventoryScale, matching the existing inventory. Equipment is on the left, player pockets/bag in the middle, and target storage on the right. The palette is neutral charcoal/gray with white type and restrained yellow accents.
+Backups: `/Game/UI/Backups/NativeInventory_20261202`.
+The temporary migration script was removed after completion. All three affected
+widget Blueprints compiled successfully and were saved. No additional C++ build
+or gameplay test was run.
 
-- PlayerPocketGrid: six shared cells.
-- PlayerItemsGrid: 32 shared cells arranged in eight columns.
-- TargetItemsGrid: 48 shared cells arranged in eight columns.
-- TargetNameText: set to the safe name or corpse display name.
-- SearchStateText: search/container state.
-- PlayerWeightText, PlayerCapacityText, TargetCapacityText: replace the em-dash placeholders with real values.
-- TakeSelectedButton, TakeAllButton, DepositButton, PlayerSortButton: disabled until valid data and action handlers are connected. Hide or disable DepositButton for targets that do not allow deposits.
+## Responsibilities
 
-These counts describe the initial UI layout, not gameplay capacity limits. Rebuild or resize the grids from actual container capacity when connecting data. Empty cells must not be treated as real inventory entries.
+- UIManagerComponent owns popup creation/reuse, stacking, input mode and cursor.
+- PopupWidgetBase retains focus, Escape handling and close requests and exposes
+  native open/close hooks followed by the Blueprint presentation events.
+- InventoryWidget binds CloseButton to RequestClose, reads the owning pawn's
+  InventoryComponent, subscribes while open and refreshes on every open. It
+  unsubscribes on close/destruct. BagGrid's direct item-widget children are filled
+  in layout order; unused cells are cleared. Excess items stay in the component
+  and produce a warning rather than being deleted.
+- InventoryItemWidget owns DisplayedItem, SetItemData, ClearItemData and
+  OnSlotSelected. BindWidget connects ItemButton, ItemNameText, QuantityText and
+  ItemIcon. InventoryWidget binds BagGrid and CloseButton.
+- Labels show DefinitionId and Quantity. Icons remain hidden until an
+  item-definition resolver is added. Occupied buttons are enabled; empty cells
+  have empty labels and disabled buttons.
+- Selection emits OnSlotSelected. Use, equipment and transfer validation belong
+  to the inventory layer, not the shared slot widget.
 
-## Current scope and next integration
+## Remaining integration
 
-This change supplies the screen design, shared item widgets, selection notification, and inherited close handling. It does not implement item transfer, search timers, drag/drop, inventory data refresh, or safe/corpse actor interaction. No hard-coded sample loot or statistics are presented as real data.
+Pocket assignment, dynamic capacity, actual display-name/icon lookup, item
+transfers, search timers, drag/drop and safe/corpse interaction are not implemented.
 
-Use the existing InventoryComponent as the data authority. Bind cells to item instances, populate icons/counts, enable occupied ItemButtons, and subscribe to OnItemSelected in the containing screen. Transfer validation belongs in the inventory/container layer, not the shared item widget.
+Loot layout binding points: PlayerPocketGrid (six cells), PlayerItemsGrid
+(32 cells), TargetItemsGrid (48 cells), TargetNameText, SearchStateText,
+PlayerWeightText, PlayerCapacityText and TargetCapacityText. These counts describe
+layout, not gameplay capacity. Buttons remain disabled until handlers are added.
+Empty cells must not be treated as inventory entries.
 
-UIManagerComponent currently has no InteractInventory entry in EPopupType. Add a new enum value at the end (preserving serialized values) and map it in PopupClasses when implementing the gameplay opening path. Do not reuse an unrelated popup type or bypass the manager with AddToViewport.
+UIManagerComponent has no InteractInventory EPopupType entry. Append a new enum
+value when implementing the opening path, preserving serialized values, and
+map it in PopupClasses. Do not bypass the manager with AddToViewport.
 
-The rebuild scripts are run through Unreal ProgrammaticToolset.execute_tool_script, which supplies execute_tool; they are not standalone Python programs. Rebuild the shared item widget before either screen if its class changes. Backups are under /Game/UI/Backups.
+## Layout tooling
+
+Legacy rebuild scripts run through ProgrammaticToolset.execute_tool_script,
+not standalone Python. Their inherited Content-slot assumptions predate the
+native migration. Adapt them before running on migrated assets, and do not
+reintroduce the deleted Blueprint handlers.

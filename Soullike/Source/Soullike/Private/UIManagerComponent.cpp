@@ -8,6 +8,7 @@ UUIManagerComponent::UUIManagerComponent()
 {
     PrimaryComponentTick.bCanEverTick = false;
 }
+
 UPopupWidgetBase* UUIManagerComponent::OpenPopup(EPopupType Type)
 {
     APlayerController* PC = Cast<APlayerController>(GetOwner());
@@ -40,6 +41,7 @@ UPopupWidgetBase* UUIManagerComponent::OpenPopup(EPopupType Type)
     RefreshPopupState();
     return Popup;
 }
+
 void UUIManagerComponent::TogglePopup(EPopupType Type)
 {
     UPopupWidgetBase* Popup = PopupInstances.FindRef(Type);
@@ -48,6 +50,7 @@ void UUIManagerComponent::TogglePopup(EPopupType Type)
     else
         OpenPopup(Type);
 }
+
 void UUIManagerComponent::ClosePopup(UPopupWidgetBase* Popup)
 {
     if (!Popup || OpenPopupStack.Remove(Popup) == 0)
@@ -55,11 +58,13 @@ void UUIManagerComponent::ClosePopup(UPopupWidgetBase* Popup)
     Popup->ClosePopup();
     RefreshPopupState();
 }
+
 void UUIManagerComponent::CloseTopPopup()
 {
     if (!OpenPopupStack.IsEmpty())
         ClosePopup(OpenPopupStack.Last());
 }
+
 void UUIManagerComponent::CloseAllPopups()
 {
     const auto ClosingPopups = OpenPopupStack;
@@ -69,10 +74,12 @@ void UUIManagerComponent::CloseAllPopups()
             Popup->ClosePopup();
     RefreshPopupState();
 }
+
 void UUIManagerComponent::ToggleInventory()
 {
     TogglePopup(EPopupType::Inventory);
 }
+
 void UUIManagerComponent::RefreshPopupState()
 {
     APlayerController* PC = Cast<APlayerController>(GetOwner());
@@ -125,6 +132,7 @@ void UUIManagerComponent::RefreshPopupState()
         bOwnsInputState = false;
     }
 }
+
 void UUIManagerComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     CloseAllPopups();

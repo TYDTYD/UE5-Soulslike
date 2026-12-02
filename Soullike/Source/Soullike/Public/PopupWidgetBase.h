@@ -26,6 +26,8 @@ public:
     FOnPopupCloseRequested OnCloseRequested;
 
 protected:
+    virtual void NativeOnPopupOpened();
+    virtual void NativeOnPopupClosed();
     
     UFUNCTION(BlueprintImplementableEvent, Category="UIPopup")
     void OnPopupOpened();

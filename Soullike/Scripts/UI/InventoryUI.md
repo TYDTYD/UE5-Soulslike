@@ -31,13 +31,13 @@ The original popups are backed up under /Game/UI/Backups/BeforeGrid_20261213.
 - Labels show DefinitionId and Quantity. Icons remain hidden until an
   item-definition resolver is added. Occupied buttons are enabled; empty cells
   have empty labels and disabled buttons.
-- Left drag creates a visual copy without moving the item. Right mouse down emits OnSlotSelected. Use, equipment and transfer validation belong
+- Left drag previews placement. Dropping within the same inventory calls TryMoveItem. Slate handles Escape during a drag. Changing the source item or disconnecting its grid cancels the active drag. Right mouse down emits OnSlotSelected. Use, equipment and transfer validation belong
   to the inventory layer, not the shared slot widget.
 
 ## Remaining integration
 
 Pocket assignment, dynamic capacity, actual display-name/icon lookup, item
-transfers, search timers, drop placement and corpse interaction are not implemented.
+transfers between inventories, search timers and corpse interaction are not implemented.
 
 Loot layout binding points include PlayerPocketGrid (six cells), PlayerGrid,
 TargetGrid, TargetNameText, SearchStateText, PlayerWeightText, PlayerCapacityText

@@ -8,6 +8,7 @@
 #include "Components/Image.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
+#include "Framework/Application/SlateApplication.h"
 #include "InputCoreTypes.h"
 
 void UInventoryItemWidget::NativeConstruct()
@@ -115,24 +116,35 @@ void UInventoryItemWidget::NativeOnDragDetected(const FGeometry& InGeometry, con
 void UInventoryItemWidget::HandleDragFinished(UDragDropOperation* Operation)
 {
     if (ActiveDrag.Get() == Operation)
-        ResetDragState();
+        ResetDragState(false);
 }
 
-void UInventoryItemWidget::ResetDragState()
+void UInventoryItemWidget::ResetDragState(bool bCancelOperation)
 {
     PressedInstanceId.Invalidate();
-    if (UDragDropOperation* Drag = ActiveDrag.Get())
-    {
-        Drag->OnDrop.RemoveDynamic(this, &ThisClass::HandleDragFinished);
-        Drag->OnDragCancelled.RemoveDynamic(this, &ThisClass::HandleDragFinished);
-        SetRenderOpacity(OriginalOpacity);
-    }
+    if (ActiveDrag.IsExplicitlyNull())
+        return;
+
+    // Cancellation dispatches callbacks synchronously. Release our state before notifying Slate.
+    UDragDropOperation* Drag = ActiveDrag.Get();
     ActiveDrag.Reset();
+    SetRenderOpacity(OriginalOpacity);
+    if (!Drag)
+        return;
+
+    Drag->OnDrop.RemoveDynamic(this, &ThisClass::HandleDragFinished);
+    Drag->OnDragCancelled.RemoveDynamic(this, &ThisClass::HandleDragFinished);
+
+    // During a successful drop Slate has already detached the operation before TryMoveItem refreshes us.
+    if (bCancelOperation && FSlateApplication::IsInitialized()
+        && UWidgetBlueprintLibrary::GetDragDroppingContent() == Drag)
+        UWidgetBlueprintLibrary::CancelDragDrop();
 }
 
 void UInventoryItemWidget::SetItemData(const FItemInstanceData& InItemData)
 {
-    if (!(DisplayedItem == InItemData) || DisplayedItem.GridPosition != InItemData.GridPosition
+    if (!(DisplayedItem == InItemData) || DisplayedItem.Quantity != InItemData.Quantity
+        || DisplayedItem.GridPosition != InItemData.GridPosition
         || DisplayedItem.GridSize != InItemData.GridSize || DisplayedItem.bIsRotated != InItemData.bIsRotated)
         ResetDragState();
     DisplayedItem = InItemData;

@@ -2,9 +2,9 @@
 
 - 최종 갱신: 2026-12-13
 - 작업 브랜치: C:\UE5-Soulslike
-- 상태: 1차 5·6번 미리보기 구현. 기존 에디터에서 WBP_InventoryGrid와 두 팝업 BP 컴파일 및 저장 확인. 새 C++ 빌드 및 PlacementPreview 바인딩과 PIE 확인 대기.
+- 상태: 7번 동일 인벤토리 이동 사용자 정상 동작 확인. 8번 드래그 취소 및 예외 처리 구현 후 사용자 빌드 대기. 이번 변경은 PIE 미검증.
 - 동일 인벤토리에서 범위 안의 후보는 CanPlaceItem 결과에 따라 초록색 또는 빨간색으로 표시한다. 범위 이탈, 종료, 취소, 연결 변경 시 숨긴다.
-- 다음 단계는 7번 NativeOnDrop에서 위치를 재계산하고 TryMoveItem을 호출하는 작업이다. 현재는 데이터 이동이 없다.
+- 드래그 중 ESC는 Slate 기본 처리를 사용한다. 원본 아이템 제거·수량·위치·크기·회전 변경, 팝업 닫기, 원본 그리드 연결 변경 시 해당 드래그를 취소한다. 다른 아이템 제거 시 InstanceId를 기준으로 원본 위젯을 유지한다. 인벤토리 간 이동은 미구현이다.
 - UInventoryGridWidget은 연결된 InventoryComponent.InventorySize로 배경과 아이템 표시 범위를 결정한다. 연결 해제 시 배경을 비우고 같은 크기에서 아이템만 변경되면 배경을 재사용한다.
 - WBP_InteractInventory는 UInteractInventoryWidget을 상속한다. InventoryScale을 루트로 유지하고 닫기 처리는 C++에 맡긴다.
 - WBP_InventoryGrid에서 고정 배경 48개를 제거했다. SlotLayer와 ItemLayer는 디자이너에서 비어 있으며 런타임에 채워진다. 세 그리드의 SlotBrush와 ItemWidgetClass 일치를 확인했다.

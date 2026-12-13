@@ -18,12 +18,12 @@
 ## 2. 시스템 간 관계와 데이터 흐름
 - C++ 팝업 구조: UPopupWidgetBase는 공통 열기·닫기 및 포커스를 담당한다. UInventoryWidget은 플레이어 그리드, UInteractInventoryWidget은 플레이어와 대상 그리드를 관리한다. 두 화면의 PlayerGrid와 루팅 화면의 TargetGrid는 WBP_InventoryGrid를 사용한다. 행과 열은 연결된 InventoryComponent의 InventorySize를 따른다.
 - 인벤토리 배치: UInventoryComponent가 InventorySize와 회전을 반영한 GridSize를 기준으로 점유 영역을 검사한다. TryAddItem과 TryMoveItem은 CanPlaceItem을 공유하며 실제 변경 시 OnChangeItem을 알린다.
-- 드래그 좌표: UInventoryGridWidget은 SlotLayer의 화면 좌표를 로컬 좌표로 변환한다. 아이템을 잡은 칸과 포인터 아래 칸에 같은 간격 규칙을 적용하고 두 좌표의 차이로 배치 후보를 구한다. SlotLayer가 빈칸 입력을 받고 PreviewLayer의 PlacementPreview 이미지가 CanPlaceItem 결과를 표시한다.
+- 드래그 좌표: UInventoryGridWidget은 SlotLayer의 화면 좌표를 로컬 좌표로 변환한다. 아이템을 잡은 칸과 포인터 아래 칸에 같은 간격 규칙을 적용하고 두 좌표의 차이로 배치 후보를 구한다. SlotLayer가 빈칸 입력을 받고 PreviewLayer의 PlacementPreview 이미지가 CanPlaceItem 결과를 표시한다. NativeOnDrop은 놓은 위치에서 좌표와 원본을 다시 확인하고 동일 인벤토리의 TryMoveItem에 이동을 요청한다.
 - 루팅 상호작용: BP_LootContainer의 부모 ALootContainerActor는 IInteractionTarget을 구현하고 자체 InventoryComponent를 소유한다. 로컬 플레이어의 UIManagerComponent.OpenInteractInventory가 대상 컴포넌트를 UInteractInventoryWidget에 전달한 뒤 팝업을 연다. BP_PlayerController의 InteractInventory 매핑은 WBP_InteractInventory를 사용한다. 대상 EndPlay 시 닫기를 요청하고 닫을 때 구독을 해제한다.
 - 시스템 간 통신 방식: [직접 작성]
 - 인벤토리 UI 갱신 방식: UInventoryGridWidget이 패널별로 InventoryComponent의 OnChangeItem을 구독하고 SlotLayer에 동적으로 생성한 배경 위에 ItemLayer의 아이템 위젯을 배치한다. 아이템 하나당 위젯 하나를 사용하고 회전한 점유 크기와 칸 간격을 반영한다. 팝업을 닫으면 구독을 해제한다.
 - 인벤토리 초기화: BeginPlay에서 초기 Items의 ID와 배치를 정리한다. 배치 실패 및 유효하지 않은 항목은 UnplacedInitialItems에 분리한다. 그리드는 실제 배치 좌표만 표시하고 아이템 위젯이 우클릭으로 OnSlotSelected를 전달한다.
-- 드래그 데이터: UInventoryItemWidget이 좌클릭 시점의 로컬 좌표를 기록하고 드래그 감지 시 잡은 칸과 InstanceId로 작업을 초기화한다. 별도 표시 위젯을 사용하고 종료 이벤트에서 원본 투명도를 복구한다. UInventoryDragDropOperation은 원본 그리드와 컴포넌트를 약하게 참조한다. TryGetSourceItem은 InstanceId로 현재 데이터를 다시 찾아 원본 연결, 정의, 위치, 크기, 회전 상태를 확인한다. 인벤토리 데이터는 변경하지 않는다.
+- 드래그 데이터: UInventoryItemWidget이 좌클릭 시점의 로컬 좌표를 기록하고 드래그 감지 시 잡은 칸과 InstanceId로 작업을 초기화한다. 별도 표시 위젯을 사용하고 종료 이벤트에서 원본 투명도를 복구한다. ESC는 Slate가 처리하며 원본 변경과 그리드 해제 시 해당 위젯의 활성 작업만 취소한다. UInventoryDragDropOperation은 원본 그리드와 컴포넌트를 약하게 참조한다. TryGetSourceItem은 InstanceId로 현재 데이터를 다시 찾아 원본 연결, 정의, 위치, 크기, 회전 상태를 확인한다. 인벤토리 데이터는 변경하지 않는다.
 
 ## 3. 기술 정책
 - C++ / Blueprint 경계: [직접 작성]

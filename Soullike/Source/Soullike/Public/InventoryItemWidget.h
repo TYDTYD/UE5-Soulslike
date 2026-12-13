@@ -59,6 +59,6 @@ private:
     UFUNCTION()
     void HandleDragFinished(UDragDropOperation* Operation);
 
-    void ResetDragState();
+    void ResetDragState(bool bCancelOperation = true);
     void UpdatePresentation();
 };

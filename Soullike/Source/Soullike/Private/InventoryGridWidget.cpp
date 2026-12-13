@@ -100,6 +100,23 @@ void UInventoryGridWidget::NativeOnDragLeave(const FDragDropEvent& InDragDropEve
     Super::NativeOnDragLeave(InDragDropEvent, InOperation);
 }
 
+bool UInventoryGridWidget::NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent,
+    UDragDropOperation* InOperation)
+{
+    const UInventoryDragDropOperation* Drag = Cast<UInventoryDragDropOperation>(InOperation);
+    if (!Drag)
+        return Super::NativeOnDrop(InGeometry, InDragDropEvent, InOperation);
+
+    // TryMoveItem can synchronously refresh this grid through OnChangeItem.
+    ClearPlacementPreview();
+    FIntPoint TargetPosition;
+    FItemInstanceData Item;
+    if (!TryGetDropPosition(*Drag, InDragDropEvent.GetScreenSpacePosition(), TargetPosition, Item))
+        return false;
+
+    return ObservedInventory->TryMoveItem(Item.InstanceId, TargetPosition);
+}
+
 void UInventoryGridWidget::LayoutItemSlot(UCanvasPanelSlot& ItemSlot, FIntPoint Position, FIntPoint Size) const
 {
     const float Step = CellSize + CellGap;
@@ -175,6 +192,11 @@ void UInventoryGridWidget::UpdateSlotLayer(FIntPoint Bounds)
 void UInventoryGridWidget::SetInventory(UInventoryComponent* Inventory)
 {
     ClearPlacementPreview();
+    if (!IsValid(Inventory) || ObservedInventory.Get() != Inventory)
+    {
+        for (UInventoryItemWidget* ItemWidget : ItemWidgets)
+            ItemWidget->ResetDragState();
+    }
     if (IsValid(ObservedInventory))
         ObservedInventory->OnChangeItem.RemoveDynamic(this, &ThisClass::RefreshGrid);
     ObservedInventory = IsValid(Inventory) ? Inventory : nullptr;
@@ -193,6 +215,26 @@ void UInventoryGridWidget::RefreshGrid()
         Bounds = FIntPoint::ZeroValue;
 
     UpdateSlotLayer(Bounds);
+    // Removing another item can shift array indices. Keep the source widget with its item.
+    if (Bounds.X > 0)
+    {
+        const int32 SourceIndex = ItemWidgets.IndexOfByPredicate([](const TObjectPtr<UInventoryItemWidget>& Widget)
+        {
+            return Widget->ActiveDrag.IsValid();
+        });
+        if (SourceIndex != INDEX_NONE)
+        {
+            const FGuid Id = ItemWidgets[SourceIndex]->DisplayedItem.InstanceId;
+            const int32 NewIndex = ObservedInventory->Items.IndexOfByPredicate([Id](const FItemInstanceData& Item)
+            {
+                return Item.InstanceId == Id;
+            });
+            if (NewIndex == INDEX_NONE)
+                ItemWidgets[SourceIndex]->ResetDragState();
+            else if (NewIndex != SourceIndex && ItemWidgets.IsValidIndex(NewIndex))
+                ItemWidgets.Swap(SourceIndex, NewIndex);
+        }
+    }
     const int32 Columns = Bounds.X;
     TBitArray<> Occupied(false, Bounds.X * Bounds.Y);
     int32 Used = 0;

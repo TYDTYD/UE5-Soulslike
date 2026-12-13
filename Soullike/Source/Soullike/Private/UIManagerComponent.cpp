@@ -7,9 +7,34 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/PawnMovementComponent.h"
 
+namespace
+{
+    constexpr int32 PopupBaseZOrder = 100;
+}
+
 UUIManagerComponent::UUIManagerComponent()
 {
     PrimaryComponentTick.bCanEverTick = false;
+}
+
+void UUIManagerComponent::BeginPlay()
+{
+    Super::BeginPlay();
+
+    APlayerController* PC = Cast<APlayerController>(GetOwner());
+    if (!MainHUDClass || !PC || !PC->IsLocalController() || !PC->GetLocalPlayer())
+        return;
+
+    MainHUDWidget = CreateWidget<UUserWidget>(PC, MainHUDClass);
+    if (MainHUDWidget)
+    {
+        MainHUDWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
+        if (MainHUDWidget->AddToPlayerScreen(0))
+            return;
+        MainHUDWidget = nullptr;
+    }
+
+    UE_LOG(LogTemp, Warning, TEXT("Failed to display HUD for %s"), *GetNameSafe(PC));
 }
 
 UPopupWidgetBase* UUIManagerComponent::OpenPopup(EPopupType Type)
@@ -66,8 +91,8 @@ UPopupWidgetBase* UUIManagerComponent::OpenPopupInternal(EPopupType Type, UInven
     OpenPopupStack.Remove(Popup);
     OpenPopupStack.Add(Popup);
     if (!Popup->IsInViewport())
-        Popup->AddToViewport(100);
-    if (Type == EPopupType::InteractInventory && !Popup->IsInViewport())
+        Popup->AddToViewport(PopupBaseZOrder);
+    if (!Popup->IsInViewport())
     {
         ClosePopup(Popup);
         return nullptr;
@@ -116,9 +141,35 @@ void UUIManagerComponent::ToggleInventory()
     TogglePopup(EPopupType::Inventory);
 }
 
+void UUIManagerComponent::RefreshBackgroundBlur(APlayerController* PC)
+{
+    // A popup that opts out must not remove the backdrop of a popup below it.
+    const bool bNeedsBlur = PC && PC->IsLocalController() && BackgroundBlurClass
+        && OpenPopupStack.ContainsByPredicate([](const TObjectPtr<UPopupWidgetBase>& Popup)
+        {
+            return IsValid(Popup.Get()) && Popup->bUseBackgroundBlur && Popup->IsInViewport();
+        });
+    if (!bNeedsBlur)
+    {
+        if (IsValid(BackgroundBlurWidget))
+            BackgroundBlurWidget->SetVisibility(ESlateVisibility::Collapsed);
+        return;
+    }
+
+    if (!IsValid(BackgroundBlurWidget))
+        BackgroundBlurWidget = CreateWidget<UUserWidget>(PC, BackgroundBlurClass);
+    if (!BackgroundBlurWidget)
+        return;
+
+    BackgroundBlurWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
+    if (!BackgroundBlurWidget->IsInViewport())
+        BackgroundBlurWidget->AddToViewport(PopupBaseZOrder - 1);
+}
+
 void UUIManagerComponent::RefreshPopupState()
 {
     APlayerController* PC = Cast<APlayerController>(GetOwner());
+    RefreshBackgroundBlur(PC);
     if (!PC || !PC->IsLocalController())
         return;
     if (!OpenPopupStack.IsEmpty())
@@ -145,7 +196,7 @@ void UUIManagerComponent::RefreshPopupState()
             if (UGameViewportSubsystem* Viewport = UGameViewportSubsystem::Get(GetWorld()))
             {
                 FGameViewportWidgetSlot Slot = Viewport->GetWidgetSlot(Popup);
-                Slot.ZOrder = 100 + Index;
+                Slot.ZOrder = PopupBaseZOrder + Index;
                 Viewport->SetWidgetSlot(Popup, Slot);
             }
         }
@@ -171,7 +222,13 @@ void UUIManagerComponent::RefreshPopupState()
 
 void UUIManagerComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+    if (IsValid(MainHUDWidget))
+        MainHUDWidget->RemoveFromParent();
+    MainHUDWidget = nullptr;
     CloseAllPopups();
+    if (IsValid(BackgroundBlurWidget))
+        BackgroundBlurWidget->RemoveFromParent();
+    BackgroundBlurWidget = nullptr;
     for (const auto& Entry : PopupInstances)
     {
         if (UPopupWidgetBase* Popup = Entry.Value)

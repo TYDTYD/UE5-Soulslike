@@ -14,6 +14,9 @@ class SOULLIKE_API UPopupWidgetBase : public UUserWidget
 public:    
     
     UPopupWidgetBase(const FObjectInitializer& ObjectInitializer);
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="UIPopup")
+    bool bUseBackgroundBlur = true;
     
     void OpenPopup();
     void ClosePopup();

@@ -51,7 +51,11 @@ public:
     bool HasOpenPopups() const { return !OpenPopupStack.IsEmpty(); }
 
 protected:
+    virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+    UPROPERTY(EditDefaultsOnly, Category="UI|HUD")
+    TSubclassOf<UUserWidget> MainHUDClass;
     
     UPROPERTY(EditDefaultsOnly, Category="UI")
     TMap<EPopupType, TSubclassOf<UPopupWidgetBase>> PopupClasses;
@@ -60,9 +64,20 @@ protected:
     UPROPERTY(EditDefaultsOnly, Category="UI")
     TSubclassOf<UPopupWidgetBase> InventoryWidgetClass;
 
+    UPROPERTY(EditDefaultsOnly, Category="UI|Popup")
+    TSubclassOf<UUserWidget> BackgroundBlurClass;
+
 private:
     UPopupWidgetBase* OpenPopupInternal(EPopupType Type, UInventoryComponent* TargetInventory);
     void RefreshPopupState();
+    void RefreshBackgroundBlur(APlayerController* PC);
+
+    UPROPERTY(Transient)
+    TObjectPtr<UUserWidget> MainHUDWidget;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UUserWidget> BackgroundBlurWidget;
+
     UPROPERTY(Transient)
     TMap<EPopupType, TObjectPtr<UPopupWidgetBase>> PopupInstances;
     UPROPERTY(Transient)

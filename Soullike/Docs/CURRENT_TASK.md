@@ -1,6 +1,10 @@
 # 현재 개발 상태
 
 - 최종 갱신: 2026-12-13
+- UIManagerComponent의 레벨명 검사와 HUD·블러 경로 제거 후 사용자 빌드 완료. BP_PlayerController의 UIManagerComponent에 MainHUDClass = WBP_Main, BackgroundBlurClass = WBP_BackgroundBlur를 지정하고 저장했다. BP 컴파일 후 두 클래스와 기존 Inventory, InteractInventory 매핑 유지를 확인했다. BP_TitlePlayerController는 별도 엔진 PlayerController 자식이다. PIE 미확인.
+- UIManagerComponent가 WBP_BackgroundBlur 하나를 관리한다. PopupBlur 강도 6, PopupTint 알파 0.55. WBP_Inventory의 개별 배경을 제거하고 InventoryScale 루트를 복원했다. 일반·루팅 인벤토리의 ScreenTint는 Collapsed로 설정했다. 세 위젯 BP 컴파일과 저장 확인.
+- WBP_Main은 상시 표시용 HUD로 UserWidget을 직접 상속한다. WBP_PopupBase 상속 제거 후 위젯 62개의 계층 유지와 블루프린트 컴파일 성공을 확인했다.
+- UIManagerComponent가 Main 진입 시 로컬 플레이어 화면에 WBP_Main을 상시 표시하고 EndPlay에서 제거한다. 좌하단 체력, 우하단 아이템 3칸과 무기 1칸, 우상단 타이머는 시안용 고정값이다.
 - 작업 브랜치: C:\UE5-Soulslike
 - 상태: Phase 3 사용자 빌드 성공. Phase 4 드래그 UI 연결 구현. Phase 4 사용자 빌드 및 실행 확인 대기. BP_LootContainer Replicates 및 멀티 PIE 미검증.
 - 확인할 항목은 플레이어 ↔ 금고 양방향 이전, 동일·교차 인벤토리의 전체 및 부분 합치기, 가장자리 합치기, 최대 수량 거부, ESC 취소다.

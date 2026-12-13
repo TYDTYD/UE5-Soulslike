@@ -19,6 +19,8 @@
 
 - 아이템 정의: USoullikeGameInstance.ItemDefinitions가 FItemDefinitionData 테이블을 참조한다. DefinitionId를 행 이름으로 사용해 이름, 설명, 아이콘, GridSize, bStackable, MaxStackSize를 조회한다. 행이 없으면 초기 배치와 획득을 거부한다. Blueprint 초기 아이템은 인스턴스마다 새 GUID를 받는다.
 - C++ 팝업 구조: UPopupWidgetBase는 공통 열기·닫기 및 포커스를 담당한다. UInventoryWidget은 플레이어 그리드, UInteractInventoryWidget은 플레이어와 대상 그리드를 관리한다. 두 화면의 PlayerGrid와 루팅 화면의 TargetGrid는 WBP_InventoryGrid를 사용한다. 행과 열은 연결된 InventoryComponent의 InventorySize를 따른다.
+- BP_FieldGameMode는 BP_PlayerController를, BP_TitleGameMode는 UIManagerComponent가 없는 BP_TitlePlayerController를 사용한다. UIManagerComponent는 레벨명을 검사하지 않는다. MainHUDClass가 지정되면 BeginPlay에서 로컬 플레이어 화면에 HUD를 ZOrder 0으로 추가한다. HUD는 입력을 받지 않으며 팝업 스택과 별도로 유지하고 EndPlay에서 제거한다. BackgroundBlurClass가 비어 있으면 팝업 블러를 생략한다.
+- UIManagerComponent는 열린 팝업 중 bUseBackgroundBlur가 켜진 팝업이 있으면 WBP_BackgroundBlur 하나를 ZOrder 99에 표시한다. 팝업은 100부터 쌓인다. 배경은 입력을 받지 않으며 필요 없을 때 숨기고 EndPlay에서 제거한다. 인벤토리 두 화면은 InventoryScale 루트를 유지하고 자체 ScreenTint를 숨긴다. 타이틀의 WBP_PopupBase 기본 단색 배경은 독립적이다.
 - 인벤토리 배치: UInventoryComponent가 InventorySize와 회전을 반영한 GridSize를 기준으로 점유 영역을 검사한다. TryAddItem과 TryMoveItem은 CanPlaceItem을 공유하며 실제 변경 시 OnChangeItem을 알린다.
 - 드롭 판정: 원본 컴포넌트의 EvaluateDrop은 CursorCell 아래의 스택 합치기를 먼저 판정한다. 빈 칸이나 원본 위에서는 TargetPosition을 좌상단으로 삼아 전체 점유 영역을 검사한다.
 - 이전과 합치기: 플레이어와 금고 간 변경은 현재 사용 권한과 거리를 다시 검사한다. TryTransferItem은 InstanceId를 유지하며 지정 위치로만 이전한다. TryMergeStack은 대상 ID를 유지하며 MaxStackSize를 넘는 수량은 원본에 남긴다. 두 배열 변경을 마친 뒤 변경된 컴포넌트마다 OnChangeItem을 한 번 보낸다.

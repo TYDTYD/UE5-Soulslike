@@ -72,7 +72,7 @@ def run():
  canvas=ref("InventoryCanvas")
  for w in umg("GetWidgets")["returnValue"]["widgets"]:
   if w["parent"]==canvas and w["widgetName"]!="CloseButton":umg("RemoveWidget",widget=w["widget"])
- rect("ScreenTint",canvas,0,0,1920,1080,col(.008,.008,.008,.98))
+ put(rect("ScreenTint",canvas,0,0,1920,1080,col(.008,.008,.008,.98)), {"visibility":"Collapsed"})
  label("ScreenTitle",canvas,"소지품",64,42,320,52,32)
  label("ScreenKicker",canvas,"INVENTORY",66,98,320,22,12,MUTED)
  rect("TopRule",canvas,64,138,1792,1,col(.13,.13,.13))

@@ -9,6 +9,7 @@ class UBoxComponent;
 class UInventoryComponent;
 class UStaticMeshComponent;
 class UWidgetComponent;
+class ASoullikePlayerController;
 
 UCLASS(Blueprintable)
 class SOULLIKE_API ALootContainerActor : public AActor, public IInteractionTarget
@@ -17,6 +18,12 @@ class SOULLIKE_API ALootContainerActor : public AActor, public IInteractionTarge
 
 public:
     ALootContainerActor();
+
+    UFUNCTION(BlueprintPure, Category="Loot")
+    bool IsInUse() const { return bInUse; }
+
+    bool IsLootingBy(const ASoullikePlayerController* Player) const;
+    bool IsWithinReach(const APawn* Pawn) const;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Loot")
     TObjectPtr<UBoxComponent> ContainerCollision;
@@ -33,4 +40,18 @@ public:
     virtual bool CanInteract_Implementation(AActor* Interactor) const override;
     virtual bool Interact_Implementation(AActor* Interactor) override;
     virtual void SetInteractionFocused_Implementation(AActor* Interactor, bool bFocused) override;
+
+protected:
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+private:
+    friend class ASoullikePlayerController;
+    bool TryStartLooting(ASoullikePlayerController* Player);
+    void EndLooting(ASoullikePlayerController* Player);
+
+    UPROPERTY(Replicated)
+    bool bInUse = false;
+
+    TWeakObjectPtr<ASoullikePlayerController> CurrentLooter;
 };

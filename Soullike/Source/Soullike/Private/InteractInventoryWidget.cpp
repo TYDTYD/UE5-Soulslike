@@ -1,6 +1,7 @@
 #include "InteractInventoryWidget.h"
 #include "InventoryComponent.h"
 #include "InventoryGridWidget.h"
+#include "SoullikePlayerController.h"
 #include "Components/Button.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
@@ -27,6 +28,17 @@ void UInteractInventoryWidget::HandleCloseClicked()
 
 void UInteractInventoryWidget::SetLootTargetInventory(UInventoryComponent* Inventory)
 {
+    if (Inventory)
+    {
+        const ASoullikePlayerController* PC = Cast<ASoullikePlayerController>(GetOwningPlayer());
+        if (!PC || !PC->IsViewingLoot(Inventory))
+            return;
+    }
+    else if (bPopupOpen)
+    {
+        RequestClose();
+        return;
+    }
     if (UInventoryComponent* Previous = LootTargetInventory.Get())
     {
         if (AActor* Owner = Previous->GetOwner())
@@ -67,10 +79,16 @@ void UInteractInventoryWidget::NativeOnPopupClosed()
 
 void UInteractInventoryWidget::DisconnectGrids()
 {
+    const bool bWasOpen = bPopupOpen;
     bPopupOpen = false;
     if (PlayerGrid)
         PlayerGrid->SetInventory(nullptr);
     if (TargetGrid)
         TargetGrid->SetInventory(nullptr);
     SetLootTargetInventory(nullptr);
+    if (bWasOpen)
+    {
+        if (ASoullikePlayerController* PC = Cast<ASoullikePlayerController>(GetOwningPlayer()))
+            PC->NotifyLootClosed();
+    }
 }

@@ -4,6 +4,7 @@
 #include "Components/WidgetComponent.h"
 #include "Engine/StaticMesh.h"
 #include "InventoryComponent.h"
+#include "SoullikeGameInstance.h"
 #include "UObject/ConstructorHelpers.h"
 
 AItemPickupActor::AItemPickupActor()
@@ -42,8 +43,10 @@ void AItemPickupActor::BeginPlay()
 
 bool AItemPickupActor::CanInteract_Implementation(AActor* Interactor) const
 {
-    return !bCollected && IsValid(Interactor) && ItemData.DefinitionId != NAME_None &&
-        ItemData.Quantity > 0 && Interactor->FindComponentByClass<UInventoryComponent>() != nullptr;
+    if (bCollected || !IsValid(Interactor) || !Interactor->FindComponentByClass<UInventoryComponent>())
+        return false;
+    const FItemDefinitionData* Row = USoullikeGameInstance::FindItemDefinition(this, ItemData.DefinitionId);
+    return Row && Row->SupportsInstance(ItemData.Quantity);
 }
 
 bool AItemPickupActor::Interact_Implementation(AActor* Interactor)

@@ -17,15 +17,17 @@
 
 ## 2. 시스템 간 관계와 데이터 흐름
 
-- 아이템 정의: USoullikeGameInstance.ItemDefinitions가 FItemDefinitionData 테이블을 참조한다. DefinitionId를 행 이름으로 사용해 이름, 설명, 아이콘, GridSize, bStackable, MaxStackSize를 조회한다. 이전 중에는 행이 없을 때 기존 인스턴스 크기를 사용한다.
+- 아이템 정의: USoullikeGameInstance.ItemDefinitions가 FItemDefinitionData 테이블을 참조한다. DefinitionId를 행 이름으로 사용해 이름, 설명, 아이콘, GridSize, bStackable, MaxStackSize를 조회한다. 행이 없으면 초기 배치와 획득을 거부한다. Blueprint 초기 아이템은 인스턴스마다 새 GUID를 받는다.
 - C++ 팝업 구조: UPopupWidgetBase는 공통 열기·닫기 및 포커스를 담당한다. UInventoryWidget은 플레이어 그리드, UInteractInventoryWidget은 플레이어와 대상 그리드를 관리한다. 두 화면의 PlayerGrid와 루팅 화면의 TargetGrid는 WBP_InventoryGrid를 사용한다. 행과 열은 연결된 InventoryComponent의 InventorySize를 따른다.
 - 인벤토리 배치: UInventoryComponent가 InventorySize와 회전을 반영한 GridSize를 기준으로 점유 영역을 검사한다. TryAddItem과 TryMoveItem은 CanPlaceItem을 공유하며 실제 변경 시 OnChangeItem을 알린다.
-- 드래그 좌표: UInventoryGridWidget은 SlotLayer의 화면 좌표를 로컬 좌표로 변환한다. 아이템을 잡은 칸과 포인터 아래 칸에 같은 간격 규칙을 적용하고 두 좌표의 차이로 배치 후보를 구한다. SlotLayer가 빈칸 입력을 받고 PreviewLayer의 PlacementPreview 이미지가 CanPlaceItem 결과를 표시한다. NativeOnDrop은 놓은 위치에서 좌표와 원본을 다시 확인하고 동일 인벤토리의 TryMoveItem에 이동을 요청한다.
-- 루팅 상호작용: BP_LootContainer의 부모 ALootContainerActor는 IInteractionTarget을 구현하고 자체 InventoryComponent를 소유한다. 로컬 플레이어의 UIManagerComponent.OpenInteractInventory가 대상 컴포넌트를 UInteractInventoryWidget에 전달한 뒤 팝업을 연다. BP_PlayerController의 InteractInventory 매핑은 WBP_InteractInventory를 사용한다. 대상 EndPlay 시 닫기를 요청하고 닫을 때 구독을 해제한다.
+- 드롭 판정: 원본 컴포넌트의 EvaluateDrop은 CursorCell 아래의 스택 합치기를 먼저 판정한다. 빈 칸이나 원본 위에서는 TargetPosition을 좌상단으로 삼아 전체 점유 영역을 검사한다.
+- 이전과 합치기: 플레이어와 금고 간 변경은 현재 사용 권한과 거리를 다시 검사한다. TryTransferItem은 InstanceId를 유지하며 지정 위치로만 이전한다. TryMergeStack은 대상 ID를 유지하며 MaxStackSize를 넘는 수량은 원본에 남긴다. 두 배열 변경을 마친 뒤 변경된 컴포넌트마다 OnChangeItem을 한 번 보낸다.
+- 드래그 좌표: UInventoryGridWidget은 SlotLayer의 화면 좌표를 로컬 좌표로 변환한다. 아이템을 잡은 칸과 포인터 아래 칸에 같은 간격 규칙을 적용하고 두 좌표의 차이로 배치 후보를 구한다. SlotLayer가 빈칸 입력을 받고 ResolveDrop이 미리보기와 드롭 시 각각 EvaluateDrop을 호출한다. PlacementPreview는 합치기 시 대상 스택의 영역을, 그 외에는 배치 후보 영역을 표시한다. NativeOnDrop은 판정에 따라 원본 컴포넌트의 TryMoveItem, TryTransferItem 또는 TryMergeStack을 호출한다.
+- 루팅 상호작용: ALootContainerActor가 서버의 CurrentLooter와 복제되는 bInUse를 관리한다. ASoullikePlayerController는 서버에서 대상 선택·접근 거리를 확인하고 세션 GUID를 발급한다. 승인된 클라이언트만 UIManagerComponent를 통해 WBP_InteractInventory를 연다. 클라이언트 종료 요청은 현재 세션과 일치해야 한다. 사용 중 서버는 0.1초마다 거리와 Pawn을 확인한다. 아이템 복제 및 외부 서버 연동은 별도 작업이다.
 - 시스템 간 통신 방식: [직접 작성]
 - 인벤토리 UI 갱신 방식: UInventoryGridWidget이 패널별로 InventoryComponent의 OnChangeItem을 구독하고 SlotLayer에 동적으로 생성한 배경 위에 ItemLayer의 아이템 위젯을 배치한다. 아이템 하나당 위젯 하나를 사용하고 회전한 점유 크기와 칸 간격을 반영한다. 팝업을 닫으면 구독을 해제한다.
 - 인벤토리 초기화: BeginPlay에서 초기 Items의 ID와 배치를 정리한다. 배치 실패 및 유효하지 않은 항목은 UnplacedInitialItems에 분리한다. 그리드는 실제 배치 좌표만 표시하고 아이템 위젯이 우클릭으로 OnSlotSelected를 전달한다.
-- 드래그 데이터: UInventoryItemWidget이 좌클릭 시점의 로컬 좌표를 기록하고 드래그 감지 시 잡은 칸과 InstanceId로 작업을 초기화한다. 별도 표시 위젯을 사용하고 종료 이벤트에서 원본 투명도를 복구한다. ESC는 Slate가 처리하며 원본 변경과 그리드 해제 시 해당 위젯의 활성 작업만 취소한다. UInventoryDragDropOperation은 원본 그리드와 컴포넌트를 약하게 참조한다. TryGetSourceItem은 InstanceId로 현재 데이터를 다시 찾아 원본 연결, 정의, 위치, 크기, 회전 상태를 확인한다. 인벤토리 데이터는 변경하지 않는다.
+- 드래그 데이터: UInventoryItemWidget이 좌클릭 시점의 로컬 좌표를 기록하고 드래그 감지 시 잡은 칸과 InstanceId로 작업을 초기화한다. 별도 표시 위젯을 사용하고 종료 이벤트에서 원본 투명도를 복구한다. ESC는 Slate가 처리하며 원본 변경과 그리드 해제 시 해당 위젯의 활성 작업만 취소한다. UInventoryDragDropOperation은 원본 그리드와 컴포넌트를 약하게 참조한다. TryGetSourceItem은 InstanceId로 현재 데이터를 다시 찾아 원본 연결, 정의, 수량, 위치, 크기, 회전 상태를 확인한다. 인벤토리 데이터는 변경하지 않는다.
 
 ## 3. 기술 정책
 - C++ / Blueprint 경계: [직접 작성]

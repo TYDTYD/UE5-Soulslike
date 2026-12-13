@@ -8,7 +8,7 @@ namespace InventoryGrid
 	inline FIntPoint GetOccupiedGridSize(const UObject* Context, const FItemInstanceData& Item)
 	{
 		const FItemDefinitionData* Row = USoullikeGameInstance::FindItemDefinition(Context, Item.DefinitionId);
-		const FIntPoint Size = Row ? Row->GridSize : Item.GridSize;
+		const FIntPoint Size = Row ? Row->GridSize : FIntPoint::ZeroValue;
 		return Item.bIsRotated ? FIntPoint(Size.Y, Size.X) : Size;
 	}
 

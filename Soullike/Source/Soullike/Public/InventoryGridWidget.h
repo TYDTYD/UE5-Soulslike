@@ -8,7 +8,6 @@
 class UCanvasPanel;
 class UCanvasPanelSlot;
 class UImage;
-struct FItemInstanceData;
 class UInventoryComponent;
 class UInventoryDragDropOperation;
 class UInventoryItemWidget;
@@ -41,8 +40,9 @@ private:
     friend class UInventoryItemWidget;
 
     bool TryGetCellAtLocalPosition(FVector2D LocalPosition, FIntPoint Bounds, FIntPoint& OutCell) const;
-    bool TryGetDropPosition(const UInventoryDragDropOperation& Drag, FVector2D ScreenPosition,
-        FIntPoint& OutPosition, FItemInstanceData& OutItem) const;
+    struct FDropCandidate;
+    bool ResolveDrop(const UInventoryDragDropOperation& Drag, FVector2D ScreenPosition,
+        FDropCandidate& OutDrop) const;
     void LayoutItemSlot(UCanvasPanelSlot& ItemSlot, FIntPoint Position, FIntPoint Size) const;
     bool UpdatePlacementPreview(UInventoryDragDropOperation* Drag, FVector2D ScreenPosition);
     void ClearPlacementPreview();
@@ -75,6 +75,9 @@ private:
 
     UPROPERTY(EditDefaultsOnly, Category="Inventory|Preview")
     FLinearColor ValidPlacementColor = FLinearColor(0.06f, 0.95f, 0.28f, 0.85f);
+
+    UPROPERTY(EditDefaultsOnly, Category="Inventory|Preview")
+    FLinearColor MergeStackColor = FLinearColor(0.05f, 0.55f, 1.f, 0.85f);
 
     UPROPERTY(EditDefaultsOnly, Category="Inventory|Preview")
     FLinearColor InvalidPlacementColor = FLinearColor(1.f, 0.05f, 0.04f, 0.85f);

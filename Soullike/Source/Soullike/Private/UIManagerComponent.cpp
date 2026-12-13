@@ -1,6 +1,7 @@
 #include "UIManagerComponent.h"
 #include "InteractInventoryWidget.h"
 #include "InventoryComponent.h"
+#include "SoullikePlayerController.h"
 #include "Blueprint/GameViewportSubsystem.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Character.h"
@@ -18,7 +19,15 @@ UPopupWidgetBase* UUIManagerComponent::OpenPopup(EPopupType Type)
 
 bool UUIManagerComponent::OpenInteractInventory(UInventoryComponent* TargetInventory)
 {
+    const ASoullikePlayerController* PC = Cast<ASoullikePlayerController>(GetOwner());
+    if (!PC || !PC->IsViewingLoot(TargetInventory))
+        return false;
     return OpenPopupInternal(EPopupType::InteractInventory, TargetInventory) != nullptr;
+}
+
+void UUIManagerComponent::CloseInteractInventory()
+{
+    ClosePopup(PopupInstances.FindRef(EPopupType::InteractInventory));
 }
 
 UPopupWidgetBase* UUIManagerComponent::OpenPopupInternal(EPopupType Type, UInventoryComponent* TargetInventory)
@@ -58,6 +67,11 @@ UPopupWidgetBase* UUIManagerComponent::OpenPopupInternal(EPopupType Type, UInven
     OpenPopupStack.Add(Popup);
     if (!Popup->IsInViewport())
         Popup->AddToViewport(100);
+    if (Type == EPopupType::InteractInventory && !Popup->IsInViewport())
+    {
+        ClosePopup(Popup);
+        return nullptr;
+    }
     if (!bAlreadyOpen)
         Popup->OpenPopup();
     RefreshPopupState();

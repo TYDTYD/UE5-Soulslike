@@ -59,10 +59,20 @@ bool UInventoryGridWidget::TryGetCellAtLocalPosition(FVector2D LocalPosition, FI
     return true;
 }
 
-bool UInventoryGridWidget::TryGetDropPosition(const UInventoryDragDropOperation& Drag,
-    FVector2D ScreenPosition, FIntPoint& OutPosition, FItemInstanceData& OutItem) const
+struct UInventoryGridWidget::FDropCandidate
 {
-    if (!SlotLayer || !IsValid(ObservedInventory) || Drag.GetSourceInventory() != ObservedInventory.Get())
+    EInventoryDropAction Action = EInventoryDropAction::Invalid;
+    FIntPoint Position = FIntPoint::ZeroValue;
+    FIntPoint Size = FIntPoint::ZeroValue;
+    FGuid TargetId;
+};
+
+bool UInventoryGridWidget::ResolveDrop(const UInventoryDragDropOperation& Drag,
+    FVector2D ScreenPosition, FDropCandidate& OutDrop) const
+{
+    const UInventoryGridWidget* SourceGrid = Drag.GetSourceGrid();
+    if (!SlotLayer || !IsValid(ObservedInventory) || !SourceGrid
+        || SourceGrid->GetOwningPlayer() != GetOwningPlayer())
         return false;
 
     const FGeometry& Geometry = SlotLayer->GetTickSpaceGeometry();
@@ -73,15 +83,29 @@ bool UInventoryGridWidget::TryGetDropPosition(const UInventoryDragDropOperation&
         || !TryGetCellAtLocalPosition(LocalPosition, DisplayedSize, CursorCell))
         return false;
 
-    if (!Drag.TryGetSourceItem(OutItem))
+    FItemInstanceData Item;
+    if (!Drag.TryGetSourceItem(Item))
         return false;
 
-    const FIntPoint Candidate = CursorCell - Drag.GrabOffset;
-    if (!InventoryGrid::FitsInventoryBounds(Candidate, InventoryGrid::GetOccupiedGridSize(this, OutItem), DisplayedSize))
-        return false;
-
-    OutPosition = Candidate;
-    return true;
+    OutDrop.Position = CursorCell - Drag.GrabOffset;
+    OutDrop.Action = Drag.GetSourceInventory()->EvaluateDrop(Item.InstanceId, ObservedInventory.Get(),
+        CursorCell, OutDrop.Position);
+    // A merge uses the existing stack's footprint, even at the edge of the grid.
+    if (OutDrop.Action == EInventoryDropAction::MergeStack)
+    {
+        const FItemInstanceData* Target = ObservedInventory->FindItemAtPosition(CursorCell);
+        if (!Target)
+            return false;
+        OutDrop.TargetId = Target->InstanceId;
+        OutDrop.Position = Target->GridPosition;
+        OutDrop.Size = InventoryGrid::GetOccupiedGridSize(this, *Target);
+    }
+    else
+    {
+        OutDrop.Size = InventoryGrid::GetOccupiedGridSize(this, Item);
+    }
+    // Invalid placements inside the grid still need a red preview.
+    return InventoryGrid::FitsInventoryBounds(OutDrop.Position, OutDrop.Size, DisplayedSize);
 }
 
 bool UInventoryGridWidget::NativeOnDragOver(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent,
@@ -107,14 +131,24 @@ bool UInventoryGridWidget::NativeOnDrop(const FGeometry& InGeometry, const FDrag
     if (!Drag)
         return Super::NativeOnDrop(InGeometry, InDragDropEvent, InOperation);
 
-    // TryMoveItem can synchronously refresh this grid through OnChangeItem.
+    // Both grids can refresh synchronously through OnChangeItem.
     ClearPlacementPreview();
-    FIntPoint TargetPosition;
-    FItemInstanceData Item;
-    if (!TryGetDropPosition(*Drag, InDragDropEvent.GetScreenSpacePosition(), TargetPosition, Item))
+    FDropCandidate Drop;
+    if (!ResolveDrop(*Drag, InDragDropEvent.GetScreenSpacePosition(), Drop))
         return false;
 
-    return ObservedInventory->TryMoveItem(Item.InstanceId, TargetPosition);
+    UInventoryComponent* Source = Drag->GetSourceInventory();
+    switch (Drop.Action)
+    {
+    case EInventoryDropAction::Move:
+        return Source->TryMoveItem(Drag->InstanceId, Drop.Position);
+    case EInventoryDropAction::Transfer:
+        return Source->TryTransferItem(Drag->InstanceId, ObservedInventory.Get(), Drop.Position);
+    case EInventoryDropAction::MergeStack:
+        return Source->TryMergeStack(Drag->InstanceId, ObservedInventory.Get(), Drop.TargetId);
+    default:
+        return false;
+    }
 }
 
 void UInventoryGridWidget::LayoutItemSlot(UCanvasPanelSlot& ItemSlot, FIntPoint Position, FIntPoint Size) const
@@ -127,9 +161,8 @@ void UInventoryGridWidget::LayoutItemSlot(UCanvasPanelSlot& ItemSlot, FIntPoint 
 bool UInventoryGridWidget::UpdatePlacementPreview(UInventoryDragDropOperation* Drag, FVector2D ScreenPosition)
 {
     UCanvasPanelSlot* PreviewSlot = PlacementPreview ? Cast<UCanvasPanelSlot>(PlacementPreview->Slot) : nullptr;
-    FIntPoint Candidate;
-    FItemInstanceData Item;
-    if (!PreviewSlot || !IsValid(Drag) || !TryGetDropPosition(*Drag, ScreenPosition, Candidate, Item))
+    FDropCandidate Drop;
+    if (!PreviewSlot || !IsValid(Drag) || !ResolveDrop(*Drag, ScreenPosition, Drop))
     {
         ClearPlacementPreview();
         return false;
@@ -144,9 +177,13 @@ bool UInventoryGridWidget::UpdatePlacementPreview(UInventoryDragDropOperation* D
     }
 
     PreviewScreenPosition = ScreenPosition;
-    const bool bCanPlace = ObservedInventory->CanPlaceItem(Item, Candidate);
-    LayoutItemSlot(*PreviewSlot, Candidate, InventoryGrid::GetOccupiedGridSize(this, Item));
-    PlacementPreview->SetColorAndOpacity(bCanPlace ? ValidPlacementColor : InvalidPlacementColor);
+    LayoutItemSlot(*PreviewSlot, Drop.Position, Drop.Size);
+    FLinearColor Color = ValidPlacementColor;
+    if (Drop.Action == EInventoryDropAction::MergeStack)
+        Color = MergeStackColor;
+    else if (Drop.Action == EInventoryDropAction::Invalid)
+        Color = InvalidPlacementColor;
+    PlacementPreview->SetColorAndOpacity(Color);
     PlacementPreview->SetVisibility(ESlateVisibility::HitTestInvisible);
     return true;
 }

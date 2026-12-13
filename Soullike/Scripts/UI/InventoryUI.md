@@ -23,7 +23,7 @@ The original popups are backed up under /Game/UI/Backups/BeforeGrid_20261213.
   subscribes to its own inventory while open and clears unused cells.
   BeginPlay reserves explicit positions before filling gaps. Invalid entries and
   overflow stay in UnplacedInitialItems. The grid renders only committed positions.
-  Call SetLootTargetInventory on the loot popup for each opening, before or after OpenPopup.
+  The manager sets the approved inventory before opening the loot popup.
   Closing disconnects both grids and forgets the target. Pockets are separate.
 - InventoryItemWidget owns DisplayedItem, SetItemData, ClearItemData and
   OnSlotSelected. BindWidget connects ItemButton, ItemNameText, QuantityText and
@@ -31,13 +31,12 @@ The original popups are backed up under /Game/UI/Backups/BeforeGrid_20261213.
 - Labels use ItemName with DefinitionId as fallback. ItemIcon loads asynchronously
   when a texture is assigned in the definition row. Occupied buttons are enabled; empty cells
   have empty labels and disabled buttons.
-- Left drag previews placement. Dropping within the same inventory calls TryMoveItem. Slate handles Escape during a drag. Changing the source item or disconnecting its grid cancels the active drag. Right mouse down emits OnSlotSelected. Use, equipment and transfer validation belong
+- Left drag previews placement. EvaluateDrop selects TryMoveItem, TryTransferItem or TryMergeStack on release. Green indicates movement, blue highlights the receiving stack and red indicates an invalid placement. Slate handles Escape during a drag. Changing the source item or disconnecting its grid cancels the active drag. Right mouse down emits OnSlotSelected. Use, equipment and transfer validation belong
   to the inventory layer, not the shared slot widget.
 
 ## Remaining integration
 
-Pocket assignment, dynamic capacity, item
-transfers between inventories, search timers and corpse interaction are not implemented.
+Pocket assignment, dynamic capacity, search timers and corpse interaction are not implemented.
 
 Loot layout binding points include PlayerPocketGrid (six cells), PlayerGrid,
 TargetGrid, TargetNameText, SearchStateText, PlayerWeightText, PlayerCapacityText
@@ -46,7 +45,7 @@ from the connected inventory. The parent panels still have fixed dimensions.
 Empty cells must not be treated as inventory entries.
 
 Map EPopupType::InteractInventory to WBP_InteractInventory in PopupClasses.
-ALootContainerActor calls OpenInteractInventory with its own inventory.
+ALootContainerActor requests access via the owning player controller. The server grants one session per container and controller. Only the approved client opens the popup.
 The manager assigns the target before opening the cached popup.
 
 ## Layout tooling

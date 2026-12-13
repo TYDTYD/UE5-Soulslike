@@ -9,6 +9,15 @@
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnChangeItem);
 
+UENUM(BlueprintType)
+enum class EInventoryDropAction : uint8
+{
+	Invalid,
+	Move,
+	Transfer,
+	MergeStack
+};
+
 UCLASS(ClassGroup = (Inventory), meta = (BlueprintSpawnableComponent))
 class SOULLIKE_API UInventoryComponent : public UActorComponent
 {
@@ -46,9 +55,24 @@ public:
 	bool FindAvailablePosition(const FItemInstanceData& Item, FIntPoint& OutPosition) const;
 
 	bool TryMoveItem(const FGuid& InstanceId, FIntPoint TargetPosition);
+
+	// Borrowed result. Keep the ID, not the pointer, across inventory changes.
+	const FItemInstanceData* FindItemAtPosition(FIntPoint Cell) const;
+	bool CanStackItems(const FItemInstanceData& Source, const FItemInstanceData& Target) const;
+
+	// CursorCell selects an existing stack. TargetPosition is the proposed top-left cell.
+	EInventoryDropAction EvaluateDrop(const FGuid& InstanceId, const UInventoryComponent* TargetInventory,
+		FIntPoint CursorCell, FIntPoint TargetPosition) const;
+	bool TryMergeStack(const FGuid& InstanceId, UInventoryComponent* TargetInventory, const FGuid& TargetId);
+	bool CanTransferItem(const FGuid& InstanceId, const UInventoryComponent* TargetInventory, FIntPoint TargetPosition) const;
 	bool TryTransferItem(const FGuid& InstanceId, UInventoryComponent* TargetInventory, FIntPoint TargetPosition);
 
 private:
+	int32 FindUniqueItemIndex(const FGuid& InstanceId) const;
+	int32 FindDropSource(const FGuid& InstanceId, const UInventoryComponent* TargetInventory) const;
+	int32 FindTransferSource(const FGuid& InstanceId, const UInventoryComponent* TargetInventory, FIntPoint TargetPosition) const;
+	int32 GetMergeQuantity(const FItemInstanceData& Source, const FItemInstanceData& Target) const;
+	void NotifyInventoryChanges(UInventoryComponent* TargetInventory);
 	void InitializeItems();
 
 	// Keep invalid or overflowing entries inspectable without blocking placement.

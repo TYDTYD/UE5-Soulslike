@@ -44,5 +44,6 @@ private:
     TWeakObjectPtr<UInventoryComponent> SourceInventory;
     TWeakObjectPtr<UInventoryGridWidget> SourceGrid;
     FIntPoint OriginalSize = FIntPoint::ZeroValue;
+    int32 OriginalQuantity = 0;
     FName OriginalDefinitionId = NAME_None;
 };

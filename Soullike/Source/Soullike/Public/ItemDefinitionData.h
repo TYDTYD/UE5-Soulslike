@@ -30,8 +30,9 @@ struct SOULLIKE_API FItemDefinitionData : public FTableRowBase
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Item", meta=(EditCondition="bStackable", ClampMin="1"))
     int32 MaxStackSize = 1;
 
-    bool IsValidQuantity(int32 Quantity) const
+    bool SupportsInstance(int32 Quantity) const
     {
-        return Quantity > 0 && Quantity <= (bStackable ? MaxStackSize : 1);
+        return GridSize.X > 0 && GridSize.Y > 0 &&
+            Quantity > 0 && Quantity <= (bStackable ? MaxStackSize : 1);
     }
 };

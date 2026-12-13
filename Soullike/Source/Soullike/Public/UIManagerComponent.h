@@ -30,6 +30,7 @@ public:
     UPopupWidgetBase* OpenPopup(EPopupType Type);
 
     bool OpenInteractInventory(UInventoryComponent* TargetInventory);
+    void CloseInteractInventory();
     
     UFUNCTION(BlueprintCallable, Category="UI|Popup")
     void TogglePopup(EPopupType Type);

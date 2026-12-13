@@ -2,6 +2,7 @@
 #include "InventoryComponent.h"
 #include "InventoryGridWidget.h"
 #include "Components/Button.h"
+#include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
 
 void UInteractInventoryWidget::NativeConstruct()
@@ -26,9 +27,25 @@ void UInteractInventoryWidget::HandleCloseClicked()
 
 void UInteractInventoryWidget::SetLootTargetInventory(UInventoryComponent* Inventory)
 {
-    LootTargetInventory = Inventory;
+    if (UInventoryComponent* Previous = LootTargetInventory.Get())
+    {
+        if (AActor* Owner = Previous->GetOwner())
+            Owner->OnEndPlay.RemoveDynamic(this, &ThisClass::HandleLootTargetEndPlay);
+    }
+    LootTargetInventory = IsValid(Inventory) ? Inventory : nullptr;
+    if (LootTargetInventory.IsValid())
+    {
+        if (AActor* Owner = LootTargetInventory->GetOwner())
+            Owner->OnEndPlay.AddUniqueDynamic(this, &ThisClass::HandleLootTargetEndPlay);
+    }
     if (bPopupOpen && TargetGrid)
         TargetGrid->SetInventory(LootTargetInventory.Get());
+}
+
+void UInteractInventoryWidget::HandleLootTargetEndPlay(AActor* Actor, EEndPlayReason::Type EndPlayReason)
+{
+    if (bPopupOpen)
+        RequestClose();
 }
 
 void UInteractInventoryWidget::NativeOnPopupOpened()
@@ -55,5 +72,5 @@ void UInteractInventoryWidget::DisconnectGrids()
         PlayerGrid->SetInventory(nullptr);
     if (TargetGrid)
         TargetGrid->SetInventory(nullptr);
-    LootTargetInventory.Reset();
+    SetLootTargetInventory(nullptr);
 }

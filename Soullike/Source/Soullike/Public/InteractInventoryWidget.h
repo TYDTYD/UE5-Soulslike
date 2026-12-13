@@ -36,6 +36,9 @@ private:
     UFUNCTION()
     void HandleCloseClicked();
 
+    UFUNCTION()
+    void HandleLootTargetEndPlay(AActor* Actor, EEndPlayReason::Type EndPlayReason);
+
     void DisconnectGrids();
     TWeakObjectPtr<UInventoryComponent> LootTargetInventory;
     bool bPopupOpen = false;

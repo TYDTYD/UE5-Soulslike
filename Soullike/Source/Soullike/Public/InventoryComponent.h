@@ -46,4 +46,11 @@ public:
 	bool FindAvailablePosition(const FItemInstanceData& Item, FIntPoint& OutPosition) const;
 
 	bool TryMoveItem(const FGuid& InstanceId, FIntPoint TargetPosition);
+
+private:
+	void InitializeItems();
+
+	// Keep invalid or overflowing entries inspectable without blocking placement.
+	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Inventory")
+	TArray<FItemInstanceData> UnplacedInitialItems;
 };

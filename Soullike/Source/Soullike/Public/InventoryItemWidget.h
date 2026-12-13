@@ -7,6 +7,7 @@
 
 class UButton;
 class UImage;
+class UInventoryGridWidget;
 class UTextBlock;
 class UInventoryItemWidget;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FInventorySlotSelected, UInventoryItemWidget*, SelectedSlot);
@@ -34,6 +35,10 @@ public:
 protected:
     virtual void NativeConstruct() override;
     virtual void NativeDestruct() override;
+    virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
+    virtual FReply NativeOnMouseButtonUp(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
+    virtual void NativeOnDragDetected(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent,
+        UDragDropOperation*& OutOperation) override;
     UPROPERTY(meta=(BindWidget))
     TObjectPtr<UButton> ItemButton;
     UPROPERTY(meta=(BindWidget))
@@ -44,7 +49,17 @@ protected:
     TObjectPtr<UImage> ItemIcon;
 
 private:
-    void UpdatePresentation();
+    friend class UInventoryGridWidget;
+    TWeakObjectPtr<UInventoryGridWidget> SourceGrid;
+    float CellStep = 0.f;
+    FGuid PressedInstanceId;
+    FVector2D PressedPosition = FVector2D::ZeroVector;
+    TWeakObjectPtr<UDragDropOperation> ActiveDrag;
+    float OriginalOpacity = 1.f;
+
     UFUNCTION()
-    void HandleClicked();
+    void HandleDragFinished(UDragDropOperation* Operation);
+
+    void ResetDragState();
+    void UpdatePresentation();
 };

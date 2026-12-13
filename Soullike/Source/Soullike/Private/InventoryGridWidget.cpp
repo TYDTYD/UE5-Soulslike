@@ -1,47 +1,60 @@
 #include "InventoryGridWidget.h"
 #include "InventoryComponent.h"
+#include "InventoryGridLayout.h"
 #include "InventoryItemWidget.h"
+#include "Blueprint/WidgetTree.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/CanvasPanel.h"
-
 #include "Components/CanvasPanelSlot.h"
+#include "Components/Image.h"
+#include "Containers/BitArray.h"
+
+UInventoryGridWidget::UInventoryGridWidget(const FObjectInitializer& ObjectInitializer)
+    : Super(ObjectInitializer)
+{
+    SlotBrush = FSlateRoundedBoxBrush(FLinearColor(0.022f, 0.022f, 0.022f), 0.f,
+        FLinearColor(0.13f, 0.13f, 0.13f), 1.f);
+}
 
 void UInventoryGridWidget::NativeDestruct()
 {
     SetInventory(nullptr);
-    Cells.Reset();
+    if (ItemLayer)
+        ItemLayer->ClearChildren();
+    ItemWidgets.Reset();
     Super::NativeDestruct();
 }
 
 void UInventoryGridWidget::NativePreConstruct()
 {
     Super::NativePreConstruct();
-    Cells.Reset();
-    if (BagGrid)
-    {
-        Cells.Reserve(BagGrid->GetChildrenCount());
-        for (UWidget* Child : BagGrid->GetAllChildren())
-        {
-            UInventoryItemWidget* ItemWidget = Cast<UInventoryItemWidget>(Child);
-            if (!ItemWidget)
-                continue;
-            // The shared designer template contains six rows. Smaller bags use four.
-            const int32 Index = Cells.Num();
-            if (Index / Columns >= GridRows)
-            {
-                ItemWidget->SetVisibility(ESlateVisibility::Collapsed);
-                continue;
-            }
-            ItemWidget->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-            if (UCanvasPanelSlot* CellSlot = Cast<UCanvasPanelSlot>(ItemWidget->Slot))
-            {
-                const float Step = CellSize + CellGap;
-                CellSlot->SetPosition(FVector2D(Index % Columns, Index / Columns) * Step);
-                CellSlot->SetSize(FVector2D(CellSize, CellSize));
-            }
-            Cells.Add(ItemWidget);
-        }
-    }
+    if (!SlotLayer || !ItemLayer)
+        return;
+
+    SlotLayer->SetVisibility(ESlateVisibility::HitTestInvisible);
+    ItemLayer->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+    DisplayedSize = FIntPoint::ZeroValue;
     RefreshGrid();
+}
+
+void UInventoryGridWidget::UpdateSlotLayer(FIntPoint Bounds)
+{
+    const int32 Count = Bounds.X * Bounds.Y;
+    if (DisplayedSize == Bounds && SlotLayer->GetChildrenCount() == Count)
+        return;
+
+    SlotLayer->ClearChildren();
+    const float Step = CellSize + CellGap;
+    for (int32 Index = 0; Index < Count; ++Index)
+    {
+        UImage* Cell = WidgetTree->ConstructWidget<UImage>();
+        Cell->SetBrush(SlotBrush);
+        Cell->SetVisibility(ESlateVisibility::HitTestInvisible);
+        UCanvasPanelSlot* CellSlot = SlotLayer->AddChildToCanvas(Cell);
+        CellSlot->SetPosition(FVector2D(Index % Bounds.X, Index / Bounds.X) * Step);
+        CellSlot->SetSize(FVector2D(CellSize, CellSize));
+    }
+    DisplayedSize = Bounds;
 }
 
 void UInventoryGridWidget::SetInventory(UInventoryComponent* Inventory)
@@ -56,52 +69,68 @@ void UInventoryGridWidget::SetInventory(UInventoryComponent* Inventory)
 
 void UInventoryGridWidget::RefreshGrid()
 {
-    if (Cells.IsEmpty())
+    if (!SlotLayer || !ItemLayer || !WidgetTree || IsDesignTime())
         return;
 
-    TArray<const FItemInstanceData*> Layout;
-    Layout.Init(nullptr, Cells.Num());
-    if (IsValid(ObservedInventory))
+    FIntPoint Bounds = IsValid(ObservedInventory) ? ObservedInventory->InventorySize : FIntPoint::ZeroValue;
+    if (Bounds.X <= 0 || Bounds.Y <= 0 || Bounds.X > MAX_int32 / Bounds.Y)
+        Bounds = FIntPoint::ZeroValue;
+
+    UpdateSlotLayer(Bounds);
+    const int32 Columns = Bounds.X;
+    TBitArray<> Occupied(false, Bounds.X * Bounds.Y);
+    int32 Used = 0;
+    auto TryDisplay = [&](const FItemInstanceData& Item, FIntPoint Position)
     {
-        TArray<const FItemInstanceData*> Pending;
+        const FIntPoint Size = InventoryGrid::GetOccupiedGridSize(Item);
+        if (!InventoryGrid::FitsInventoryBounds(Position, Size, Bounds))
+            return false;
+
+        const FIntPoint End = Position + Size;
+        for (int32 Y = Position.Y; Y < End.Y; ++Y)
+            for (int32 X = Position.X; X < End.X; ++X)
+                if (Occupied[Y * Columns + X])
+                    return false;
+
+        if (Used == ItemWidgets.Num())
+        {
+            UInventoryItemWidget* NewWidget = CreateWidget<UInventoryItemWidget>(this, ItemWidgetClass);
+            if (!NewWidget || !ItemLayer->AddChildToCanvas(NewWidget))
+                return false;
+            ItemWidgets.Add(NewWidget);
+        }
+
+        UInventoryItemWidget* ItemWidget = ItemWidgets[Used++];
+        UCanvasPanelSlot* ItemSlot = CastChecked<UCanvasPanelSlot>(ItemWidget->Slot);
+        const float Step = CellSize + CellGap;
+        ItemSlot->SetPosition(FVector2D(Position.X, Position.Y) * Step);
+        ItemSlot->SetSize(FVector2D(Size.X * Step - CellGap, Size.Y * Step - CellGap));
+        ItemWidget->SourceGrid = this;
+        ItemWidget->CellStep = Step;
+        ItemWidget->SetItemData(Item);
+        ItemWidget->SetVisibility(ESlateVisibility::Visible);
+
+        for (int32 Y = Position.Y; Y < End.Y; ++Y)
+            for (int32 X = Position.X; X < End.X; ++X)
+                Occupied[Y * Columns + X] = true;
+        return true;
+    };
+
+    if (Columns > 0 && ensureMsgf(ItemWidgetClass.Get() != nullptr,
+        TEXT("Assign ItemWidgetClass on %s"), *GetName()))
+    {
+        // Only render committed positions. The component owns automatic placement.
         for (const FItemInstanceData& Item : ObservedInventory->Items)
         {
-            const FIntPoint Position = Item.GridPosition;
-            if (Position.X >= 0 && Position.X < Columns && Position.Y >= 0 &&
-                Position.Y < FMath::DivideAndRoundUp(Cells.Num(), Columns))
-            {
-                const int32 Index = Position.Y * Columns + Position.X;
-                if (Layout.IsValidIndex(Index) && !Layout[Index])
-                {
-                    Layout[Index] = &Item;
-                    continue;
-                }
-            }
-            if (Position != FIntPoint(-1, -1))
-                UE_LOG(LogTemp, Warning, TEXT("Invalid or occupied inventory cell (%d, %d) for %s."),
-                    Position.X, Position.Y, *Item.DefinitionId.ToString());
-            Pending.Add(&Item);
+            if (!TryDisplay(Item, Item.GridPosition))
+                UE_LOG(LogTemp, Warning, TEXT("Cannot display %s at (%d, %d)."),
+                    *Item.DefinitionId.ToString(), Item.GridPosition.X, Item.GridPosition.Y);
         }
-
-        // Only fill gaps after reserving all explicit positions. Never mutate inventory data here.
-        int32 Next = 0;
-        for (const FItemInstanceData*& Entry : Layout)
-        {
-            if (!Pending.IsValidIndex(Next))
-                break;
-            if (!Entry)
-                Entry = Pending[Next++];
-        }
-        if (Next < Pending.Num())
-            UE_LOG(LogTemp, Warning, TEXT("No visible inventory slots for %d items."), Pending.Num() - Next);
     }
 
-    for (int32 Index = 0; Index < Cells.Num(); ++Index)
+    for (int32 Index = Used; Index < ItemWidgets.Num(); ++Index)
     {
-        if (Layout[Index])
-            Cells[Index]->SetItemData(*Layout[Index]);
-        else
-            Cells[Index]->ClearItemData();
+        ItemWidgets[Index]->ClearItemData();
+        ItemWidgets[Index]->SetVisibility(ESlateVisibility::Collapsed);
     }
 }
-

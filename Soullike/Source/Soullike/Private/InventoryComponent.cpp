@@ -3,21 +3,7 @@
 
 #include "InventoryComponent.h"
 #include "ItemInstanceData.h"
-
-namespace
-{
-	FIntPoint GetOccupiedGridSize(const FItemInstanceData& Item)
-	{
-		return Item.bIsRotated ? FIntPoint(Item.GridSize.Y, Item.GridSize.X) : Item.GridSize;
-	}
-
-	bool FitsInventoryBounds(FIntPoint Position, FIntPoint Size, FIntPoint Bounds)
-	{
-		return Size.X > 0 && Size.Y > 0 && Size.X <= Bounds.X && Size.Y <= Bounds.Y
-			&& Position.X >= 0 && Position.Y >= 0
-			&& Position.X <= Bounds.X - Size.X && Position.Y <= Bounds.Y - Size.Y;
-	}
-}
+#include "InventoryGridLayout.h"
 
 // Sets default values
 UInventoryComponent::UInventoryComponent()
@@ -29,13 +15,71 @@ UInventoryComponent::UInventoryComponent()
 
 void UInventoryComponent::BeginPlay()
 {
+	InitializeItems();
 	Super::BeginPlay();
+}
+
+void UInventoryComponent::InitializeItems()
+{
+	UnplacedInitialItems.Reset();
+	if (InventorySize.X <= 0 || InventorySize.Y <= 0 || InventorySize.X > MAX_int32 / InventorySize.Y)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("%s: invalid InventorySize (%d, %d). Inventory disabled."),
+			*GetPathName(), InventorySize.X, InventorySize.Y);
+		InventorySize = FIntPoint::ZeroValue;
+		UnplacedInitialItems = MoveTemp(Items);
+		OnChangeItem.Broadcast();
+		return;
+	}
+
+	TArray<FItemInstanceData> InitialItems = MoveTemp(Items);
+	Items.Reserve(InitialItems.Num());
+	TArray<int32> Pending;
+	TSet<FGuid> AssignedIds;
+
+	// Reserve explicit positions first. Earlier entries win conflicts.
+	for (int32 Index = 0; Index < InitialItems.Num(); ++Index)
+	{
+		FItemInstanceData& Item = InitialItems[Index];
+		if (Item.DefinitionId.IsNone() || Item.Quantity <= 0 || Item.GridSize.X <= 0 || Item.GridSize.Y <= 0)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("%s: invalid Items[%d] (definition=%s, quantity=%d, size=%dx%d)."),
+				*GetPathName(), Index, *Item.DefinitionId.ToString(), Item.Quantity, Item.GridSize.X, Item.GridSize.Y);
+			UnplacedInitialItems.Add(Item);
+			continue;
+		}
+
+		while (!Item.InstanceId.IsValid() || AssignedIds.Contains(Item.InstanceId))
+			Item.InstanceId = FGuid::NewGuid();
+		AssignedIds.Add(Item.InstanceId);
+
+		if (CanPlaceItem(Item, Item.GridPosition))
+			Items.Add(Item);
+		else
+			Pending.Add(Index);
+	}
+
+	for (int32 Index : Pending)
+	{
+		FItemInstanceData& Item = InitialItems[Index];
+		if (FindAvailablePosition(Item, Item.GridPosition))
+			Items.Add(Item);
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("%s: no space for Items[%d] (%s)."),
+				*GetPathName(), Index, *Item.DefinitionId.ToString());
+			UnplacedInitialItems.Add(Item);
+		}
+	}
+
+	if (!InitialItems.IsEmpty())
+		OnChangeItem.Broadcast();
 }
 
 bool UInventoryComponent::CanPlaceItem(const FItemInstanceData& Item, FIntPoint TargetPosition) const
 {
-	const FIntPoint Size = GetOccupiedGridSize(Item);
-	if (!FitsInventoryBounds(TargetPosition, Size, InventorySize))
+	const FIntPoint Size = InventoryGrid::GetOccupiedGridSize(Item);
+	if (!InventoryGrid::FitsInventoryBounds(TargetPosition, Size, InventorySize))
 		return false;
 
 	const FIntPoint End = TargetPosition + Size;
@@ -46,8 +90,8 @@ bool UInventoryComponent::CanPlaceItem(const FItemInstanceData& Item, FIntPoint 
 			continue;
 
 		const FIntPoint Start = Existing.GridPosition;
-		const FIntPoint ExistingSize = GetOccupiedGridSize(Existing);
-		if (!FitsInventoryBounds(Start, ExistingSize, InventorySize))
+		const FIntPoint ExistingSize = InventoryGrid::GetOccupiedGridSize(Existing);
+		if (!InventoryGrid::FitsInventoryBounds(Start, ExistingSize, InventorySize))
 			return false;
 
 		// End coordinates are exclusive, so touching edges are allowed.
@@ -61,8 +105,8 @@ bool UInventoryComponent::CanPlaceItem(const FItemInstanceData& Item, FIntPoint 
 
 bool UInventoryComponent::FindAvailablePosition(const FItemInstanceData& Item, FIntPoint& OutPosition) const
 {
-	const FIntPoint Size = GetOccupiedGridSize(Item);
-	if (!FitsInventoryBounds(FIntPoint(0, 0), Size, InventorySize))
+	const FIntPoint Size = InventoryGrid::GetOccupiedGridSize(Item);
+	if (!InventoryGrid::FitsInventoryBounds(FIntPoint(0, 0), Size, InventorySize))
 		return false;
 
 	const FIntPoint LastStart = InventorySize - Size;

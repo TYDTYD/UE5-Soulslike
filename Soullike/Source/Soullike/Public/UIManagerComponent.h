@@ -4,6 +4,8 @@
 #include "PopupWidgetBase.h"
 #include "UIManagerComponent.generated.h"
 
+class UInventoryComponent;
+
 UENUM(BlueprintType)
 enum class EPopupType : uint8
 {
@@ -12,7 +14,8 @@ enum class EPopupType : uint8
     Equipment, 
     Settings, 
     ItemDetails, 
-    Confirmation
+    Confirmation,
+    InteractInventory
 };
 
 UCLASS(ClassGroup=(UI), meta=(BlueprintSpawnableComponent))
@@ -25,6 +28,8 @@ public:
     
     UFUNCTION(BlueprintCallable, Category="UI|Popup")
     UPopupWidgetBase* OpenPopup(EPopupType Type);
+
+    bool OpenInteractInventory(UInventoryComponent* TargetInventory);
     
     UFUNCTION(BlueprintCallable, Category="UI|Popup")
     void TogglePopup(EPopupType Type);
@@ -55,6 +60,7 @@ protected:
     TSubclassOf<UPopupWidgetBase> InventoryWidgetClass;
 
 private:
+    UPopupWidgetBase* OpenPopupInternal(EPopupType Type, UInventoryComponent* TargetInventory);
     void RefreshPopupState();
     UPROPERTY(Transient)
     TMap<EPopupType, TObjectPtr<UPopupWidgetBase>> PopupInstances;

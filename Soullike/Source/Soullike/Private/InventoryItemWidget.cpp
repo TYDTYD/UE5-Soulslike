@@ -1,25 +1,136 @@
 #include "InventoryItemWidget.h"
+#include "InventoryDragDropOperation.h"
+#include "InventoryGridWidget.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
 #include "Components/Button.h"
 #include "Components/Image.h"
+#include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
+#include "InputCoreTypes.h"
 
 void UInventoryItemWidget::NativeConstruct()
 {
     Super::NativeConstruct();
+    // The button provides styling only. Route pointer input to the item widget.
     if (ItemButton)
-        ItemButton->OnClicked.AddUniqueDynamic(this, &ThisClass::HandleClicked);
+        ItemButton->SetVisibility(ESlateVisibility::HitTestInvisible);
     UpdatePresentation();
 }
 
 void UInventoryItemWidget::NativeDestruct()
 {
-    if (ItemButton)
-        ItemButton->OnClicked.RemoveDynamic(this, &ThisClass::HandleClicked);
+    ResetDragState();
     Super::NativeDestruct();
+}
+
+FReply UInventoryItemWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+    if (bHasItem && SourceGrid.IsValid() && DisplayedItem.InstanceId.IsValid()
+        && InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton)
+    {
+        // Drag detection happens after the cursor has already moved.
+        PressedInstanceId = DisplayedItem.InstanceId;
+        PressedPosition = InGeometry.AbsoluteToLocal(InMouseEvent.GetScreenSpacePosition());
+        return UWidgetBlueprintLibrary::DetectDragIfPressed(InMouseEvent, this, EKeys::LeftMouseButton).NativeReply;
+    }
+    if (bHasItem && InMouseEvent.GetEffectingButton() == EKeys::RightMouseButton)
+    {
+        OnSlotSelected.Broadcast(this);
+        return FReply::Handled();
+    }
+    return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
+}
+
+FReply UInventoryItemWidget::NativeOnMouseButtonUp(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+    if (InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton && PressedInstanceId.IsValid())
+    {
+        PressedInstanceId.Invalidate();
+        return FReply::Handled();
+    }
+    return Super::NativeOnMouseButtonUp(InGeometry, InMouseEvent);
+}
+
+void UInventoryItemWidget::NativeOnDragDetected(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent,
+    UDragDropOperation*& OutOperation)
+{
+    const FGuid Id = PressedInstanceId;
+    PressedInstanceId.Invalidate();
+    if (!bHasItem || !Id.IsValid() || Id != DisplayedItem.InstanceId || !SourceGrid.IsValid()
+        || CellStep <= 0.f || ActiveDrag.IsValid() || !InMouseEvent.IsMouseButtonDown(EKeys::LeftMouseButton))
+        return;
+
+    const FVector2D LocalSize = InGeometry.GetLocalSize();
+    if (LocalSize.X <= 0 || LocalSize.Y <= 0 || PressedPosition.X < 0 || PressedPosition.Y < 0
+        || PressedPosition.X >= LocalSize.X || PressedPosition.Y >= LocalSize.Y)
+        return;
+
+    const FIntPoint GrabOffset(FMath::FloorToInt(PressedPosition.X / CellStep),
+        FMath::FloorToInt(PressedPosition.Y / CellStep));
+    UInventoryDragDropOperation* Drag = NewObject<UInventoryDragDropOperation>();
+    if (!Drag->InitializeDrag(SourceGrid.Get(), Id, GrabOffset)
+        || Drag->OriginalPosition != DisplayedItem.GridPosition || Drag->bIsRotated != DisplayedItem.bIsRotated)
+        return;
+
+    FItemInstanceData CurrentItem;
+    if (!Drag->TryGetSourceItem(CurrentItem) || CurrentItem.GridSize != DisplayedItem.GridSize
+        || CurrentItem.DefinitionId != DisplayedItem.DefinitionId)
+        return;
+
+    UInventoryItemWidget* Visual = CreateWidget<UInventoryItemWidget>(this, GetClass());
+    if (!Visual)
+        return;
+    Visual->SetItemData(CurrentItem);
+    Visual->SetVisibility(ESlateVisibility::HitTestInvisible);
+
+    // UMG applies viewport DPI to the decorator. Preserve the source ScaleBox scale as well.
+    const float DPI = UWidgetLayoutLibrary::GetViewportScale(this);
+    if (DPI <= 0.f)
+        return;
+    const FVector2D AbsoluteSize = InGeometry.GetAbsoluteSize();
+    const FVector2D VisualSize = AbsoluteSize / DPI;
+    USizeBox* VisualBox = NewObject<USizeBox>(Drag);
+    VisualBox->SetWidthOverride(static_cast<float>(VisualSize.X));
+    VisualBox->SetHeightOverride(static_cast<float>(VisualSize.Y));
+    VisualBox->SetContent(Visual);
+    VisualBox->SetVisibility(ESlateVisibility::HitTestInvisible);
+    VisualBox->SetRenderOpacity(0.8f);
+    Drag->DefaultDragVisual = VisualBox;
+    Drag->Pivot = EDragPivot::TopLeft;
+    Drag->Offset = FVector2D(-PressedPosition.X / LocalSize.X, -PressedPosition.Y / LocalSize.Y);
+
+    Drag->OnDrop.AddDynamic(this, &ThisClass::HandleDragFinished);
+    Drag->OnDragCancelled.AddDynamic(this, &ThisClass::HandleDragFinished);
+    ActiveDrag = Drag;
+    OriginalOpacity = GetRenderOpacity();
+    SetRenderOpacity(OriginalOpacity * 0.3f);
+    OutOperation = Drag;
+}
+
+void UInventoryItemWidget::HandleDragFinished(UDragDropOperation* Operation)
+{
+    if (ActiveDrag.Get() == Operation)
+        ResetDragState();
+}
+
+void UInventoryItemWidget::ResetDragState()
+{
+    PressedInstanceId.Invalidate();
+    if (UDragDropOperation* Drag = ActiveDrag.Get())
+    {
+        Drag->OnDrop.RemoveDynamic(this, &ThisClass::HandleDragFinished);
+        Drag->OnDragCancelled.RemoveDynamic(this, &ThisClass::HandleDragFinished);
+        SetRenderOpacity(OriginalOpacity);
+    }
+    ActiveDrag.Reset();
 }
 
 void UInventoryItemWidget::SetItemData(const FItemInstanceData& InItemData)
 {
+    if (!(DisplayedItem == InItemData) || DisplayedItem.GridPosition != InItemData.GridPosition
+        || DisplayedItem.GridSize != InItemData.GridSize || DisplayedItem.bIsRotated != InItemData.bIsRotated)
+        ResetDragState();
     DisplayedItem = InItemData;
     bHasItem = !InItemData.DefinitionId.IsNone() && InItemData.Quantity > 0;
     UpdatePresentation();
@@ -27,6 +138,7 @@ void UInventoryItemWidget::SetItemData(const FItemInstanceData& InItemData)
 
 void UInventoryItemWidget::ClearItemData()
 {
+    ResetDragState();
     DisplayedItem = FItemInstanceData();
     DisplayedItem.Quantity = 0;
     bHasItem = false;
@@ -46,8 +158,3 @@ void UInventoryItemWidget::UpdatePresentation()
         ItemIcon->SetVisibility(ESlateVisibility::Hidden);
 }
 
-void UInventoryItemWidget::HandleClicked()
-{
-    if (bHasItem)
-        OnSlotSelected.Broadcast(this);
-}

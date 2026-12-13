@@ -7,8 +7,8 @@ The original popups are backed up under /Game/UI/Backups/BeforeGrid_20261213.
 
 - WBP_Inventory and WBP_InteractInventory derive from UInventoryWidget and
   UInteractInventoryWidget respectively. Both retain InventoryScale as root.
-- WBP_InventoryGrid derives from UInventoryGridWidget. Its BagGrid contains
-  48 WBP_InventoryItem children. Player grids show four rows and targets show six.
+- WBP_InventoryGrid derives from UInventoryGridWidget. Its Overlay contains
+  SlotLayer (runtime background images) and ItemLayer (runtime WBP_InventoryItem instances).
 - The native popup classes handle CloseButton. Gameplay remains untested.
 
 ## Responsibilities
@@ -18,10 +18,11 @@ The original popups are backed up under /Game/UI/Backups/BeforeGrid_20261213.
   native open/close hooks followed by the Blueprint presentation events.
 - InventoryWidget binds CloseButton and
   PlayerGrid. InteractInventoryWidget binds CloseButton, PlayerGrid and TargetGrid.
-  Each WBP_InventoryGrid must contain a BagGrid canvas with 48 item widgets.
-  Each grid caches direct item-widget children in row-major order (eight columns),
-  subscribes to its own inventory while open and clears unused cells. Explicit
-  coordinates take priority over temporary placement. Hidden overflow stays in the component.
+  Each grid uses InventorySize for rows and columns and reuses one widget per visible item.
+  It accounts for rotation and gaps across occupied cells,
+  subscribes to its own inventory while open and clears unused cells.
+  BeginPlay reserves explicit positions before filling gaps. Invalid entries and
+  overflow stay in UnplacedInitialItems. The grid renders only committed positions.
   Call SetLootTargetInventory on the loot popup for each opening, before or after OpenPopup.
   Closing disconnects both grids and forgets the target. Pockets are separate.
 - InventoryItemWidget owns DisplayedItem, SetItemData, ClearItemData and
@@ -30,23 +31,23 @@ The original popups are backed up under /Game/UI/Backups/BeforeGrid_20261213.
 - Labels show DefinitionId and Quantity. Icons remain hidden until an
   item-definition resolver is added. Occupied buttons are enabled; empty cells
   have empty labels and disabled buttons.
-- Selection emits OnSlotSelected. Use, equipment and transfer validation belong
+- Left drag creates a visual copy without moving the item. Right mouse down emits OnSlotSelected. Use, equipment and transfer validation belong
   to the inventory layer, not the shared slot widget.
 
 ## Remaining integration
 
 Pocket assignment, dynamic capacity, actual display-name/icon lookup, item
-transfers, search timers, drag/drop and safe/corpse interaction are not implemented.
+transfers, search timers, drop placement and corpse interaction are not implemented.
 
-Loot layout binding points: PlayerPocketGrid (six cells), PlayerGrid
-(32 cells), TargetGrid (48 cells), TargetNameText, SearchStateText,
-PlayerWeightText, PlayerCapacityText and TargetCapacityText. These counts describe
-layout, not gameplay capacity. Buttons remain disabled until handlers are added.
+Loot layout binding points include PlayerPocketGrid (six cells), PlayerGrid,
+TargetGrid, TargetNameText, SearchStateText, PlayerWeightText, PlayerCapacityText
+and TargetCapacityText. PlayerGrid and TargetGrid each take their dimensions
+from the connected inventory. The parent panels still have fixed dimensions.
 Empty cells must not be treated as inventory entries.
 
-UIManagerComponent has no InteractInventory EPopupType entry. Append a new enum
-value when implementing the opening path, preserving serialized values, and
-map it in PopupClasses. Do not bypass the manager with AddToViewport.
+Map EPopupType::InteractInventory to WBP_InteractInventory in PopupClasses.
+ALootContainerActor calls OpenInteractInventory with its own inventory.
+The manager assigns the target before opening the cached popup.
 
 ## Layout tooling
 

@@ -1,4 +1,6 @@
 #include "UIManagerComponent.h"
+#include "InteractInventoryWidget.h"
+#include "InventoryComponent.h"
 #include "Blueprint/GameViewportSubsystem.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Character.h"
@@ -11,6 +13,19 @@ UUIManagerComponent::UUIManagerComponent()
 
 UPopupWidgetBase* UUIManagerComponent::OpenPopup(EPopupType Type)
 {
+    return OpenPopupInternal(Type, nullptr);
+}
+
+bool UUIManagerComponent::OpenInteractInventory(UInventoryComponent* TargetInventory)
+{
+    return OpenPopupInternal(EPopupType::InteractInventory, TargetInventory) != nullptr;
+}
+
+UPopupWidgetBase* UUIManagerComponent::OpenPopupInternal(EPopupType Type, UInventoryComponent* TargetInventory)
+{
+    if (Type == EPopupType::InteractInventory && !IsValid(TargetInventory))
+        return nullptr;
+
     APlayerController* PC = Cast<APlayerController>(GetOwner());
     if (!PC || !PC->IsLocalController())
         return nullptr;
@@ -30,6 +45,13 @@ UPopupWidgetBase* UUIManagerComponent::OpenPopup(EPopupType Type)
             return nullptr;
         Popup->OnCloseRequested.AddUniqueDynamic(this, &UUIManagerComponent::ClosePopup);
         PopupInstances.Add(Type, Popup);
+    }
+    if (Type == EPopupType::InteractInventory)
+    {
+        UInteractInventoryWidget* LootPopup = Cast<UInteractInventoryWidget>(Popup);
+        if (!ensureMsgf(LootPopup, TEXT("InteractInventory requires a UInteractInventoryWidget subclass")))
+            return nullptr;
+        LootPopup->SetLootTargetInventory(TargetInventory);
     }
     const bool bAlreadyOpen = OpenPopupStack.Contains(Popup);
     OpenPopupStack.Remove(Popup);

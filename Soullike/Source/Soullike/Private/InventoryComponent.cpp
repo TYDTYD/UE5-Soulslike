@@ -4,6 +4,21 @@
 #include "InventoryComponent.h"
 #include "ItemInstanceData.h"
 
+namespace
+{
+	FIntPoint GetOccupiedGridSize(const FItemInstanceData& Item)
+	{
+		return Item.bIsRotated ? FIntPoint(Item.GridSize.Y, Item.GridSize.X) : Item.GridSize;
+	}
+
+	bool FitsInventoryBounds(FIntPoint Position, FIntPoint Size, FIntPoint Bounds)
+	{
+		return Size.X > 0 && Size.Y > 0 && Size.X <= Bounds.X && Size.Y <= Bounds.Y
+			&& Position.X >= 0 && Position.Y >= 0
+			&& Position.X <= Bounds.X - Size.X && Position.Y <= Bounds.Y - Size.Y;
+	}
+}
+
 // Sets default values
 UInventoryComponent::UInventoryComponent()
 {
@@ -17,7 +32,55 @@ void UInventoryComponent::BeginPlay()
 	Super::BeginPlay();
 }
 
-// todo : 반환 결과 리턴하기 -> 로직 성공했는 지 아닌 지
+bool UInventoryComponent::CanPlaceItem(const FItemInstanceData& Item, FIntPoint TargetPosition) const
+{
+	const FIntPoint Size = GetOccupiedGridSize(Item);
+	if (!FitsInventoryBounds(TargetPosition, Size, InventorySize))
+		return false;
+
+	const FIntPoint End = TargetPosition + Size;
+	for (const FItemInstanceData& Existing : Items)
+	{
+		// A move may overlap the item's own previous cells.
+		if (Item.InstanceId.IsValid() && Existing.InstanceId == Item.InstanceId)
+			continue;
+
+		const FIntPoint Start = Existing.GridPosition;
+		const FIntPoint ExistingSize = GetOccupiedGridSize(Existing);
+		if (!FitsInventoryBounds(Start, ExistingSize, InventorySize))
+			return false;
+
+		// End coordinates are exclusive, so touching edges are allowed.
+		const FIntPoint ExistingEnd = Start + ExistingSize;
+		if (TargetPosition.X < ExistingEnd.X && Start.X < End.X
+			&& TargetPosition.Y < ExistingEnd.Y && Start.Y < End.Y)
+			return false;
+	}
+	return true;
+}
+
+bool UInventoryComponent::FindAvailablePosition(const FItemInstanceData& Item, FIntPoint& OutPosition) const
+{
+	const FIntPoint Size = GetOccupiedGridSize(Item);
+	if (!FitsInventoryBounds(FIntPoint(0, 0), Size, InventorySize))
+		return false;
+
+	const FIntPoint LastStart = InventorySize - Size;
+	for (int32 Y = 0; Y <= LastStart.Y; ++Y)
+	{
+		for (int32 X = 0; X <= LastStart.X; ++X)
+		{
+			const FIntPoint Candidate(X, Y);
+			if (CanPlaceItem(Item, Candidate))
+			{
+				OutPosition = Candidate;
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 bool UInventoryComponent::TryAddItem(const FItemInstanceData& Item)
 {
 	if (Item.Quantity <= 0)
@@ -43,7 +106,31 @@ bool UInventoryComponent::TryAddItem(const FItemInstanceData& Item)
 		}))
 		return false;
 
+	if (!CanPlaceItem(NewItem, NewItem.GridPosition)
+		&& !FindAvailablePosition(NewItem, NewItem.GridPosition))
+		return false;
+
 	Items.Add(NewItem);
+	OnChangeItem.Broadcast();
+	return true;
+}
+
+bool UInventoryComponent::TryMoveItem(const FGuid& InstanceId, FIntPoint TargetPosition)
+{
+	if (!InstanceId.IsValid())
+		return false;
+
+	FItemInstanceData* Item = Items.FindByPredicate([&InstanceId](const FItemInstanceData& Existing)
+	{
+		return Existing.InstanceId == InstanceId;
+	});
+	if (!Item || !CanPlaceItem(*Item, TargetPosition))
+		return false;
+
+	if (Item->GridPosition == TargetPosition)
+		return true;
+
+	Item->GridPosition = TargetPosition;
 	OnChangeItem.Broadcast();
 	return true;
 }

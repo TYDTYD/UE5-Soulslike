@@ -4,9 +4,8 @@
 #include "PopupWidgetBase.h"
 #include "InventoryWidget.generated.h"
 
-class UCanvasPanel;
 class UButton;
-class UInventoryComponent;
+class UInventoryGridWidget;
 
 UCLASS(Abstract, Blueprintable)
 class SOULLIKE_API UInventoryWidget : public UPopupWidgetBase
@@ -23,15 +22,12 @@ protected:
     virtual void NativeOnPopupClosed() override;
 
     UPROPERTY(meta=(BindWidget))
-    TObjectPtr<UCanvasPanel> BagGrid;
-
-    UPROPERTY(meta=(BindWidget))
     TObjectPtr<UButton> CloseButton;
 
 private:
     UFUNCTION()
     void HandleCloseClicked();
-    void DisconnectInventory();
-    UPROPERTY(Transient)
-    TObjectPtr<UInventoryComponent> ObservedInventory;
+
+    UPROPERTY(meta=(BindWidget))
+    TObjectPtr<UInventoryGridWidget> PlayerGrid;
 };

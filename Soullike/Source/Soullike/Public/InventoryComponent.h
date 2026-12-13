@@ -25,6 +25,9 @@ protected:
 public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory")
 	TArray<FItemInstanceData> Items;
+	
+	UPROPERTY(EditDefaultsOnly, Category = "Inventory")
+	FIntPoint InventorySize = FIntPoint(8, 4);
 
 	UPROPERTY(BlueprintAssignable, Category = "Inventory")
 	FOnChangeItem OnChangeItem;
@@ -37,4 +40,10 @@ public:
 	
 	UFUNCTION(BlueprintCallable, Category = "Inventory")
 	void TryRemoveItem(const FItemInstanceData& Item);
+
+	bool CanPlaceItem(const FItemInstanceData& Item, FIntPoint TargetPosition) const;
+
+	bool FindAvailablePosition(const FItemInstanceData& Item, FIntPoint& OutPosition) const;
+
+	bool TryMoveItem(const FGuid& InstanceId, FIntPoint TargetPosition);
 };

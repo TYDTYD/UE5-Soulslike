@@ -21,6 +21,7 @@ public:
 
     UFUNCTION(BlueprintCallable, Category="UIPopup")
     void RequestClose();
+
     
     UPROPERTY(BlueprintAssignable, Category="UIPopup")
     FOnPopupCloseRequested OnCloseRequested;

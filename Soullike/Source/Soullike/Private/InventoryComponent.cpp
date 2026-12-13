@@ -5,6 +5,23 @@
 #include "ItemInstanceData.h"
 #include "InventoryGridLayout.h"
 
+namespace
+{
+	bool IsValidInventoryEntry(const UInventoryComponent* Inventory, const FItemInstanceData& Item)
+	{
+		if (Item.DefinitionId.IsNone() || Item.Quantity <= 0)
+			return false;
+
+		const FItemDefinitionData* Row = USoullikeGameInstance::FindItemDefinition(Inventory, Item.DefinitionId);
+		if (!Row)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Missing definition %s. Using legacy item data."), *Item.DefinitionId.ToString());
+			return Item.GridSize.X > 0 && Item.GridSize.Y > 0;
+		}
+		return Row->GridSize.X > 0 && Row->GridSize.Y > 0 && Row->IsValidQuantity(Item.Quantity);
+	}
+}
+
 // Sets default values
 UInventoryComponent::UInventoryComponent()
 {
@@ -41,10 +58,10 @@ void UInventoryComponent::InitializeItems()
 	for (int32 Index = 0; Index < InitialItems.Num(); ++Index)
 	{
 		FItemInstanceData& Item = InitialItems[Index];
-		if (Item.DefinitionId.IsNone() || Item.Quantity <= 0 || Item.GridSize.X <= 0 || Item.GridSize.Y <= 0)
+		if (!IsValidInventoryEntry(this, Item))
 		{
-			UE_LOG(LogTemp, Warning, TEXT("%s: invalid Items[%d] (definition=%s, quantity=%d, size=%dx%d)."),
-				*GetPathName(), Index, *Item.DefinitionId.ToString(), Item.Quantity, Item.GridSize.X, Item.GridSize.Y);
+			UE_LOG(LogTemp, Warning, TEXT("%s: invalid Items[%d] (definition=%s, quantity=%d)."),
+				*GetPathName(), Index, *Item.DefinitionId.ToString(), Item.Quantity);
 			UnplacedInitialItems.Add(Item);
 			continue;
 		}
@@ -78,7 +95,7 @@ void UInventoryComponent::InitializeItems()
 
 bool UInventoryComponent::CanPlaceItem(const FItemInstanceData& Item, FIntPoint TargetPosition) const
 {
-	const FIntPoint Size = InventoryGrid::GetOccupiedGridSize(Item);
+	const FIntPoint Size = InventoryGrid::GetOccupiedGridSize(this, Item);
 	if (!InventoryGrid::FitsInventoryBounds(TargetPosition, Size, InventorySize))
 		return false;
 
@@ -90,7 +107,7 @@ bool UInventoryComponent::CanPlaceItem(const FItemInstanceData& Item, FIntPoint 
 			continue;
 
 		const FIntPoint Start = Existing.GridPosition;
-		const FIntPoint ExistingSize = InventoryGrid::GetOccupiedGridSize(Existing);
+		const FIntPoint ExistingSize = InventoryGrid::GetOccupiedGridSize(this, Existing);
 		if (!InventoryGrid::FitsInventoryBounds(Start, ExistingSize, InventorySize))
 			return false;
 
@@ -105,7 +122,7 @@ bool UInventoryComponent::CanPlaceItem(const FItemInstanceData& Item, FIntPoint 
 
 bool UInventoryComponent::FindAvailablePosition(const FItemInstanceData& Item, FIntPoint& OutPosition) const
 {
-	const FIntPoint Size = InventoryGrid::GetOccupiedGridSize(Item);
+	const FIntPoint Size = InventoryGrid::GetOccupiedGridSize(this, Item);
 	if (!InventoryGrid::FitsInventoryBounds(FIntPoint(0, 0), Size, InventorySize))
 		return false;
 
@@ -127,15 +144,9 @@ bool UInventoryComponent::FindAvailablePosition(const FItemInstanceData& Item, F
 
 bool UInventoryComponent::TryAddItem(const FItemInstanceData& Item)
 {
-	if (Item.Quantity <= 0)
+	if (!IsValidInventoryEntry(this, Item))
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Item quantity is zero or less. Can't add Item!"));
-		return false;
-	}	
-
-	if (Item.DefinitionId == NAME_None)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Item DefinitionId is None. Can't add Item!"));
+		UE_LOG(LogTemp, Warning, TEXT("Cannot add %s (quantity=%d)."), *Item.DefinitionId.ToString(), Item.Quantity);
 		return false;
 	}
 

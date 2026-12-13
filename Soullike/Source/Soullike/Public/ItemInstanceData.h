@@ -8,7 +8,7 @@ struct SOULLIKE_API FItemInstanceData
 {
     GENERATED_BODY()
 
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item")
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Item")
     FGuid InstanceId;
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item")
@@ -17,7 +17,8 @@ struct SOULLIKE_API FItemInstanceData
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item")
     int32 Quantity = 1;
 
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item")
+    /** Legacy serialized value retained until all placed pickups have definition rows. */
+    UPROPERTY()
     FIntPoint GridSize = FIntPoint(1, 1);
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item")

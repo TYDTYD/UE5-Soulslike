@@ -46,6 +46,7 @@ public:
 	bool FindAvailablePosition(const FItemInstanceData& Item, FIntPoint& OutPosition) const;
 
 	bool TryMoveItem(const FGuid& InstanceId, FIntPoint TargetPosition);
+	bool TryTransferItem(const FGuid& InstanceId, UInventoryComponent* TargetInventory, FIntPoint TargetPosition);
 
 private:
 	void InitializeItems();

@@ -16,6 +16,8 @@
 4. 50명 이상 접속 가능한 멀티 플레이 기반으로 구현
 
 ## 2. 시스템 간 관계와 데이터 흐름
+
+- 아이템 정의: USoullikeGameInstance.ItemDefinitions가 FItemDefinitionData 테이블을 참조한다. DefinitionId를 행 이름으로 사용해 이름, 설명, 아이콘, GridSize, bStackable, MaxStackSize를 조회한다. 이전 중에는 행이 없을 때 기존 인스턴스 크기를 사용한다.
 - C++ 팝업 구조: UPopupWidgetBase는 공통 열기·닫기 및 포커스를 담당한다. UInventoryWidget은 플레이어 그리드, UInteractInventoryWidget은 플레이어와 대상 그리드를 관리한다. 두 화면의 PlayerGrid와 루팅 화면의 TargetGrid는 WBP_InventoryGrid를 사용한다. 행과 열은 연결된 InventoryComponent의 InventorySize를 따른다.
 - 인벤토리 배치: UInventoryComponent가 InventorySize와 회전을 반영한 GridSize를 기준으로 점유 영역을 검사한다. TryAddItem과 TryMoveItem은 CanPlaceItem을 공유하며 실제 변경 시 OnChangeItem을 알린다.
 - 드래그 좌표: UInventoryGridWidget은 SlotLayer의 화면 좌표를 로컬 좌표로 변환한다. 아이템을 잡은 칸과 포인터 아래 칸에 같은 간격 규칙을 적용하고 두 좌표의 차이로 배치 후보를 구한다. SlotLayer가 빈칸 입력을 받고 PreviewLayer의 PlacementPreview 이미지가 CanPlaceItem 결과를 표시한다. NativeOnDrop은 놓은 위치에서 좌표와 원본을 다시 확인하고 동일 인벤토리의 TryMoveItem에 이동을 요청한다.

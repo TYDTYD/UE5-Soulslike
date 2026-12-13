@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/GameInstance.h"
+#include "ItemDefinitionData.h"
 #include "SoullikeGameInstance.generated.h"
 
 /**
@@ -18,7 +19,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Game")
 	void OpenGame();
 
+	static const FItemDefinitionData* FindItemDefinition(const UObject* WorldContext, FName DefinitionId);
+
+	UFUNCTION(BlueprintPure, Category="Inventory")
+	bool GetItemDefinition(FName DefinitionId, FItemDefinitionData& OutDefinition) const;
+
 protected:
+	UPROPERTY(EditDefaultsOnly, Category="Inventory", meta=(RequiredAssetDataTags="RowStructure=/Script/Soullike.ItemDefinitionData"))
+	TObjectPtr<UDataTable> ItemDefinitions;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Game|Maps")
 	TSoftObjectPtr<UWorld> MainLevel;
 

@@ -1,12 +1,15 @@
 #pragma once
 
 #include "ItemInstanceData.h"
+#include "SoullikeGameInstance.h"
 
 namespace InventoryGrid
 {
-	inline FIntPoint GetOccupiedGridSize(const FItemInstanceData& Item)
+	inline FIntPoint GetOccupiedGridSize(const UObject* Context, const FItemInstanceData& Item)
 	{
-		return Item.bIsRotated ? FIntPoint(Item.GridSize.Y, Item.GridSize.X) : Item.GridSize;
+		const FItemDefinitionData* Row = USoullikeGameInstance::FindItemDefinition(Context, Item.DefinitionId);
+		const FIntPoint Size = Row ? Row->GridSize : Item.GridSize;
+		return Item.bIsRotated ? FIntPoint(Size.Y, Size.X) : Size;
 	}
 
 	inline bool FitsInventoryBounds(FIntPoint Position, FIntPoint Size, FIntPoint Bounds)

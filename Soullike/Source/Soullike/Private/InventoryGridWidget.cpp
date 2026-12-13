@@ -77,7 +77,7 @@ bool UInventoryGridWidget::TryGetDropPosition(const UInventoryDragDropOperation&
         return false;
 
     const FIntPoint Candidate = CursorCell - Drag.GrabOffset;
-    if (!InventoryGrid::FitsInventoryBounds(Candidate, InventoryGrid::GetOccupiedGridSize(OutItem), DisplayedSize))
+    if (!InventoryGrid::FitsInventoryBounds(Candidate, InventoryGrid::GetOccupiedGridSize(this, OutItem), DisplayedSize))
         return false;
 
     OutPosition = Candidate;
@@ -145,7 +145,7 @@ bool UInventoryGridWidget::UpdatePlacementPreview(UInventoryDragDropOperation* D
 
     PreviewScreenPosition = ScreenPosition;
     const bool bCanPlace = ObservedInventory->CanPlaceItem(Item, Candidate);
-    LayoutItemSlot(*PreviewSlot, Candidate, InventoryGrid::GetOccupiedGridSize(Item));
+    LayoutItemSlot(*PreviewSlot, Candidate, InventoryGrid::GetOccupiedGridSize(this, Item));
     PlacementPreview->SetColorAndOpacity(bCanPlace ? ValidPlacementColor : InvalidPlacementColor);
     PlacementPreview->SetVisibility(ESlateVisibility::HitTestInvisible);
     return true;
@@ -240,7 +240,7 @@ void UInventoryGridWidget::RefreshGrid()
     int32 Used = 0;
     auto TryDisplay = [&](const FItemInstanceData& Item, FIntPoint Position)
     {
-        const FIntPoint Size = InventoryGrid::GetOccupiedGridSize(Item);
+        const FIntPoint Size = InventoryGrid::GetOccupiedGridSize(this, Item);
         if (!InventoryGrid::FitsInventoryBounds(Position, Size, Bounds))
             return false;
 

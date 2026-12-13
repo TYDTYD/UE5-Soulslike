@@ -2,7 +2,9 @@
 
 - 최종 갱신: 2026-12-13
 - 작업 브랜치: C:\UE5-Soulslike
-- 상태: 7번 동일 인벤토리 이동 사용자 정상 동작 확인. 8번 드래그 취소 및 예외 처리 구현 후 사용자 빌드 대기. 이번 변경은 PIE 미검증.
+- 상태: 2차 Phase 1 아이템 정의 행, GameInstance 조회, 수량 검증, 배치 및 UI 연동 C++ 작성. 사용자 빌드 대기. PIE 미실행.
+- 빌드 후 /Game/Inventory/DT_ItemDefinition 생성 및 /Game/Level/BluePrint/BP_SoullikeGamemodeInstance.ItemDefinitions 연결 필요. BP_ItemPickup 기본값은 Dummy 1×1 수량 1, BP_Player와 BP_LootContainer 기본 Items는 비어 있다. 타이틀 외 플레이 레벨 배치 값은 아직 미확인이다.
+- 배치 데이터와 BP 참조를 확인해 행 이전 후 임시 GridSize 직렬화 필드와 누락 행 대체 경로 제거 여부를 결정한다. BP_ItemPickup의 PickupDisplayName 및 상호작용 안내, 아이템 아이콘 설정도 확인한다.
 - 동일 인벤토리에서 범위 안의 후보는 CanPlaceItem 결과에 따라 초록색 또는 빨간색으로 표시한다. 범위 이탈, 종료, 취소, 연결 변경 시 숨긴다.
 - 드래그 중 ESC는 Slate 기본 처리를 사용한다. 원본 아이템 제거·수량·위치·크기·회전 변경, 팝업 닫기, 원본 그리드 연결 변경 시 해당 드래그를 취소한다. 다른 아이템 제거 시 InstanceId를 기준으로 원본 위젯을 유지한다. 인벤토리 간 이동은 미구현이다.
 - UInventoryGridWidget은 연결된 InventoryComponent.InventorySize로 배경과 아이템 표시 범위를 결정한다. 연결 해제 시 배경을 비우고 같은 크기에서 아이템만 변경되면 배경을 재사용한다.

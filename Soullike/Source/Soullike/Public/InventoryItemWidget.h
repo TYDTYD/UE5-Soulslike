@@ -7,6 +7,7 @@
 
 class UButton;
 class UImage;
+class UTexture2D;
 class UInventoryGridWidget;
 class UTextBlock;
 class UInventoryItemWidget;
@@ -60,5 +61,6 @@ private:
     void HandleDragFinished(UDragDropOperation* Operation);
 
     void ResetDragState(bool bCancelOperation = true);
+    TSoftObjectPtr<UTexture2D> RequestedIcon;
     void UpdatePresentation();
 };

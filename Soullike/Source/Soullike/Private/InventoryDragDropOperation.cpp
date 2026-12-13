@@ -28,7 +28,7 @@ bool UInventoryDragDropOperation::InitializeDrag(UInventoryGridWidget* InSourceG
     if (!Item || Item->DefinitionId.IsNone() || Item->Quantity <= 0)
         return false;
 
-    const FIntPoint Size = InventoryGrid::GetOccupiedGridSize(*Item);
+    const FIntPoint Size = InventoryGrid::GetOccupiedGridSize(Inventory, *Item);
     if (!InventoryGrid::FitsInventoryBounds(Item->GridPosition, Size, Inventory->InventorySize)
         || !InventoryGrid::FitsInventoryBounds(InGrabOffset, FIntPoint(1, 1), Size))
         return false;
@@ -38,7 +38,7 @@ bool UInventoryDragDropOperation::InitializeDrag(UInventoryGridWidget* InSourceG
     InstanceId = InInstanceId;
     OriginalDefinitionId = Item->DefinitionId;
     OriginalPosition = Item->GridPosition;
-    OriginalSize = Item->GridSize;
+    OriginalSize = Size;
     bIsRotated = Item->bIsRotated;
     GrabOffset = InGrabOffset;
     return true;
@@ -55,10 +55,10 @@ bool UInventoryDragDropOperation::TryGetSourceItem(FItemInstanceData& OutItem) c
     // RefreshGrid can recycle widgets and Items can reallocate during a drag.
     const FItemInstanceData* Item = FindDragSourceItem(*Inventory, InstanceId);
     if (!Item || Item->Quantity <= 0 || Item->DefinitionId != OriginalDefinitionId
-        || Item->GridPosition != OriginalPosition || Item->GridSize != OriginalSize
+        || Item->GridPosition != OriginalPosition || InventoryGrid::GetOccupiedGridSize(Inventory, *Item) != OriginalSize
         || Item->bIsRotated != bIsRotated
         || !InventoryGrid::FitsInventoryBounds(OriginalPosition,
-            InventoryGrid::GetOccupiedGridSize(*Item), Inventory->InventorySize))
+            OriginalSize, Inventory->InventorySize))
         return false;
 
     OutItem = *Item;

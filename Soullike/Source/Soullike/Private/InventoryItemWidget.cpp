@@ -8,6 +8,8 @@
 #include "Components/Image.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
+#include "Engine/Texture2D.h"
+#include "SoullikeGameInstance.h"
 #include "Framework/Application/SlateApplication.h"
 #include "InputCoreTypes.h"
 
@@ -70,7 +72,7 @@ void UInventoryItemWidget::NativeOnDragDetected(const FGeometry& InGeometry, con
 
     FIntPoint GrabOffset;
     if (!SourceGrid->TryGetCellAtLocalPosition(PressedPosition,
-        InventoryGrid::GetOccupiedGridSize(DisplayedItem), GrabOffset))
+        InventoryGrid::GetOccupiedGridSize(this, DisplayedItem), GrabOffset))
         return;
 
     UInventoryDragDropOperation* Drag = NewObject<UInventoryDragDropOperation>();
@@ -79,7 +81,7 @@ void UInventoryItemWidget::NativeOnDragDetected(const FGeometry& InGeometry, con
         return;
 
     FItemInstanceData CurrentItem;
-    if (!Drag->TryGetSourceItem(CurrentItem) || CurrentItem.GridSize != DisplayedItem.GridSize
+    if (!Drag->TryGetSourceItem(CurrentItem)
         || CurrentItem.DefinitionId != DisplayedItem.DefinitionId)
         return;
 
@@ -145,7 +147,7 @@ void UInventoryItemWidget::SetItemData(const FItemInstanceData& InItemData)
 {
     if (!(DisplayedItem == InItemData) || DisplayedItem.Quantity != InItemData.Quantity
         || DisplayedItem.GridPosition != InItemData.GridPosition
-        || DisplayedItem.GridSize != InItemData.GridSize || DisplayedItem.bIsRotated != InItemData.bIsRotated)
+        || DisplayedItem.bIsRotated != InItemData.bIsRotated)
         ResetDragState();
     DisplayedItem = InItemData;
     bHasItem = !InItemData.DefinitionId.IsNone() && InItemData.Quantity > 0;
@@ -163,14 +165,29 @@ void UInventoryItemWidget::ClearItemData()
 
 void UInventoryItemWidget::UpdatePresentation()
 {
-    // DefinitionId remains the label until an item-definition resolver is supplied.
+    const FItemDefinitionData* Row = bHasItem
+        ? USoullikeGameInstance::FindItemDefinition(this, DisplayedItem.DefinitionId) : nullptr;
     if (ItemNameText)
-        ItemNameText->SetText(bHasItem ? FText::FromName(DisplayedItem.DefinitionId) : FText::GetEmpty());
+    {
+        const FText Label = Row && !Row->ItemName.IsEmpty() ? Row->ItemName : FText::FromName(DisplayedItem.DefinitionId);
+        ItemNameText->SetText(bHasItem ? Label : FText::GetEmpty());
+    }
     if (QuantityText)
         QuantityText->SetText(bHasItem ? FText::AsNumber(DisplayedItem.Quantity) : FText::GetEmpty());
     if (ItemButton)
         ItemButton->SetIsEnabled(bHasItem);
     if (ItemIcon)
-        ItemIcon->SetVisibility(ESlateVisibility::Hidden);
+    {
+        const TSoftObjectPtr<UTexture2D> Icon = Row ? Row->ItemIcon : TSoftObjectPtr<UTexture2D>();
+        if (RequestedIcon != Icon || Icon.IsNull())
+        {
+            // Clear the previous brush and cancel its stream before reusing this widget.
+            ItemIcon->SetBrushFromTexture(nullptr);
+            RequestedIcon = Icon;
+            if (!Icon.IsNull())
+                ItemIcon->SetBrushFromSoftTexture(Icon);
+        }
+        ItemIcon->SetVisibility(Icon.IsNull() ? ESlateVisibility::Hidden : ESlateVisibility::HitTestInvisible);
+    }
 }
 

@@ -6,6 +6,9 @@
 #include "InventoryGridWidget.generated.h"
 
 class UCanvasPanel;
+class UCanvasPanelSlot;
+class UImage;
+struct FItemInstanceData;
 class UInventoryComponent;
 class UInventoryDragDropOperation;
 class UInventoryItemWidget;
@@ -29,6 +32,7 @@ protected:
     virtual void NativeDestruct() override;
     virtual bool NativeOnDragOver(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent,
         UDragDropOperation* InOperation) override;
+    virtual void NativeOnDragLeave(const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation) override;
 
 private:
     friend class UInventoryDragDropOperation;
@@ -36,7 +40,16 @@ private:
 
     bool TryGetCellAtLocalPosition(FVector2D LocalPosition, FIntPoint Bounds, FIntPoint& OutCell) const;
     bool TryGetDropPosition(const UInventoryDragDropOperation& Drag, FVector2D ScreenPosition,
-        FIntPoint& OutPosition) const;
+        FIntPoint& OutPosition, FItemInstanceData& OutItem) const;
+    void LayoutItemSlot(UCanvasPanelSlot& ItemSlot, FIntPoint Position, FIntPoint Size) const;
+    bool UpdatePlacementPreview(UInventoryDragDropOperation* Drag, FVector2D ScreenPosition);
+    void ClearPlacementPreview();
+
+    UFUNCTION()
+    void HandlePreviewFinished(UDragDropOperation* Operation);
+
+    TWeakObjectPtr<UInventoryDragDropOperation> PreviewDrag;
+    FVector2D PreviewScreenPosition = FVector2D::ZeroVector;
     void UpdateSlotLayer(FIntPoint Bounds);
     FIntPoint DisplayedSize = FIntPoint::ZeroValue;
 
@@ -54,6 +67,15 @@ private:
 
     UPROPERTY(meta=(BindWidget))
     TObjectPtr<UCanvasPanel> ItemLayer;
+
+    UPROPERTY(meta=(BindWidget))
+    TObjectPtr<UImage> PlacementPreview;
+
+    UPROPERTY(EditDefaultsOnly, Category="Inventory|Preview")
+    FLinearColor ValidPlacementColor = FLinearColor(0.06f, 0.95f, 0.28f, 0.85f);
+
+    UPROPERTY(EditDefaultsOnly, Category="Inventory|Preview")
+    FLinearColor InvalidPlacementColor = FLinearColor(1.f, 0.05f, 0.04f, 0.85f);
 
     UPROPERTY(EditDefaultsOnly, Category="Inventory|Layout")
     TSubclassOf<UInventoryItemWidget> ItemWidgetClass;

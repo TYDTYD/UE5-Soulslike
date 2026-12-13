@@ -8,7 +8,7 @@ The original popups are backed up under /Game/UI/Backups/BeforeGrid_20261213.
 - WBP_Inventory and WBP_InteractInventory derive from UInventoryWidget and
   UInteractInventoryWidget respectively. Both retain InventoryScale as root.
 - WBP_InventoryGrid derives from UInventoryGridWidget. Its Overlay contains
-  SlotLayer (runtime background images) and ItemLayer (runtime WBP_InventoryItem instances).
+  SlotLayer (backgrounds and input), ItemLayer (items) and PreviewLayer (PlacementPreview).
 - The native popup classes handle CloseButton. Gameplay remains untested.
 
 ## Responsibilities

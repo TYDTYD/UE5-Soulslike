@@ -18,7 +18,7 @@
 ## 2. 시스템 간 관계와 데이터 흐름
 - C++ 팝업 구조: UPopupWidgetBase는 공통 열기·닫기 및 포커스를 담당한다. UInventoryWidget은 플레이어 그리드, UInteractInventoryWidget은 플레이어와 대상 그리드를 관리한다. 두 화면의 PlayerGrid와 루팅 화면의 TargetGrid는 WBP_InventoryGrid를 사용한다. 행과 열은 연결된 InventoryComponent의 InventorySize를 따른다.
 - 인벤토리 배치: UInventoryComponent가 InventorySize와 회전을 반영한 GridSize를 기준으로 점유 영역을 검사한다. TryAddItem과 TryMoveItem은 CanPlaceItem을 공유하며 실제 변경 시 OnChangeItem을 알린다.
-- 드래그 좌표: UInventoryGridWidget은 SlotLayer의 화면 좌표를 로컬 좌표로 변환한다. 아이템을 잡은 칸과 포인터 아래 칸에 같은 간격 규칙을 적용하고 두 좌표의 차이로 배치 후보를 구한다.
+- 드래그 좌표: UInventoryGridWidget은 SlotLayer의 화면 좌표를 로컬 좌표로 변환한다. 아이템을 잡은 칸과 포인터 아래 칸에 같은 간격 규칙을 적용하고 두 좌표의 차이로 배치 후보를 구한다. SlotLayer가 빈칸 입력을 받고 PreviewLayer의 PlacementPreview 이미지가 CanPlaceItem 결과를 표시한다.
 - 루팅 상호작용: BP_LootContainer의 부모 ALootContainerActor는 IInteractionTarget을 구현하고 자체 InventoryComponent를 소유한다. 로컬 플레이어의 UIManagerComponent.OpenInteractInventory가 대상 컴포넌트를 UInteractInventoryWidget에 전달한 뒤 팝업을 연다. BP_PlayerController의 InteractInventory 매핑은 WBP_InteractInventory를 사용한다. 대상 EndPlay 시 닫기를 요청하고 닫을 때 구독을 해제한다.
 - 시스템 간 통신 방식: [직접 작성]
 - 인벤토리 UI 갱신 방식: UInventoryGridWidget이 패널별로 InventoryComponent의 OnChangeItem을 구독하고 SlotLayer에 동적으로 생성한 배경 위에 ItemLayer의 아이템 위젯을 배치한다. 아이템 하나당 위젯 하나를 사용하고 회전한 점유 크기와 칸 간격을 반영한다. 팝업을 닫으면 구독을 해제한다.

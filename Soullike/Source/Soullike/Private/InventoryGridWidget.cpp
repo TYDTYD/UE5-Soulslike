@@ -60,7 +60,7 @@ bool UInventoryGridWidget::TryGetCellAtLocalPosition(FVector2D LocalPosition, FI
 }
 
 bool UInventoryGridWidget::TryGetDropPosition(const UInventoryDragDropOperation& Drag,
-    FVector2D ScreenPosition, FIntPoint& OutPosition) const
+    FVector2D ScreenPosition, FIntPoint& OutPosition, FItemInstanceData& OutItem) const
 {
     if (!SlotLayer || !IsValid(ObservedInventory) || Drag.GetSourceInventory() != ObservedInventory.Get())
         return false;
@@ -73,12 +73,11 @@ bool UInventoryGridWidget::TryGetDropPosition(const UInventoryDragDropOperation&
         || !TryGetCellAtLocalPosition(LocalPosition, DisplayedSize, CursorCell))
         return false;
 
-    FItemInstanceData Item;
-    if (!Drag.TryGetSourceItem(Item))
+    if (!Drag.TryGetSourceItem(OutItem))
         return false;
 
     const FIntPoint Candidate = CursorCell - Drag.GrabOffset;
-    if (!InventoryGrid::FitsInventoryBounds(Candidate, InventoryGrid::GetOccupiedGridSize(Item), DisplayedSize))
+    if (!InventoryGrid::FitsInventoryBounds(Candidate, InventoryGrid::GetOccupiedGridSize(OutItem), DisplayedSize))
         return false;
 
     OutPosition = Candidate;
@@ -88,17 +87,69 @@ bool UInventoryGridWidget::TryGetDropPosition(const UInventoryDragDropOperation&
 bool UInventoryGridWidget::NativeOnDragOver(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent,
     UDragDropOperation* InOperation)
 {
-    const UInventoryDragDropOperation* Drag = Cast<UInventoryDragDropOperation>(InOperation);
+    UInventoryDragDropOperation* Drag = Cast<UInventoryDragDropOperation>(InOperation);
     if (!Drag)
         return Super::NativeOnDragOver(InGeometry, InDragDropEvent, InOperation);
 
-    FIntPoint Candidate;
-    if (!TryGetDropPosition(*Drag, InDragDropEvent.GetScreenSpacePosition(), Candidate))
-        return false;
+    return UpdatePlacementPreview(Drag, InDragDropEvent.GetScreenSpacePosition());
+}
 
-    // This is a geometric candidate only. No placement or inventory mutation during hover.
-    UE_LOG(LogTemp, VeryVerbose, TEXT("Inventory drag candidate (%d, %d)"), Candidate.X, Candidate.Y);
+void UInventoryGridWidget::NativeOnDragLeave(const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation)
+{
+    ClearPlacementPreview();
+    Super::NativeOnDragLeave(InDragDropEvent, InOperation);
+}
+
+void UInventoryGridWidget::LayoutItemSlot(UCanvasPanelSlot& ItemSlot, FIntPoint Position, FIntPoint Size) const
+{
+    const float Step = CellSize + CellGap;
+    ItemSlot.SetPosition(FVector2D(Position.X, Position.Y) * Step);
+    ItemSlot.SetSize(FVector2D(Size.X * Step - CellGap, Size.Y * Step - CellGap));
+}
+
+bool UInventoryGridWidget::UpdatePlacementPreview(UInventoryDragDropOperation* Drag, FVector2D ScreenPosition)
+{
+    UCanvasPanelSlot* PreviewSlot = PlacementPreview ? Cast<UCanvasPanelSlot>(PlacementPreview->Slot) : nullptr;
+    FIntPoint Candidate;
+    FItemInstanceData Item;
+    if (!PreviewSlot || !IsValid(Drag) || !TryGetDropPosition(*Drag, ScreenPosition, Candidate, Item))
+    {
+        ClearPlacementPreview();
+        return false;
+    }
+
+    if (PreviewDrag.Get() != Drag)
+    {
+        ClearPlacementPreview();
+        PreviewDrag = Drag;
+        Drag->OnDrop.AddUniqueDynamic(this, &ThisClass::HandlePreviewFinished);
+        Drag->OnDragCancelled.AddUniqueDynamic(this, &ThisClass::HandlePreviewFinished);
+    }
+
+    PreviewScreenPosition = ScreenPosition;
+    const bool bCanPlace = ObservedInventory->CanPlaceItem(Item, Candidate);
+    LayoutItemSlot(*PreviewSlot, Candidate, InventoryGrid::GetOccupiedGridSize(Item));
+    PlacementPreview->SetColorAndOpacity(bCanPlace ? ValidPlacementColor : InvalidPlacementColor);
+    PlacementPreview->SetVisibility(ESlateVisibility::HitTestInvisible);
     return true;
+}
+
+void UInventoryGridWidget::HandlePreviewFinished(UDragDropOperation* Operation)
+{
+    if (PreviewDrag.Get() == Operation)
+        ClearPlacementPreview();
+}
+
+void UInventoryGridWidget::ClearPlacementPreview()
+{
+    if (UInventoryDragDropOperation* Drag = PreviewDrag.Get())
+    {
+        Drag->OnDrop.RemoveDynamic(this, &ThisClass::HandlePreviewFinished);
+        Drag->OnDragCancelled.RemoveDynamic(this, &ThisClass::HandlePreviewFinished);
+    }
+    PreviewDrag.Reset();
+    if (PlacementPreview)
+        PlacementPreview->SetVisibility(ESlateVisibility::Collapsed);
 }
 
 void UInventoryGridWidget::UpdateSlotLayer(FIntPoint Bounds)
@@ -123,6 +174,7 @@ void UInventoryGridWidget::UpdateSlotLayer(FIntPoint Bounds)
 
 void UInventoryGridWidget::SetInventory(UInventoryComponent* Inventory)
 {
+    ClearPlacementPreview();
     if (IsValid(ObservedInventory))
         ObservedInventory->OnChangeItem.RemoveDynamic(this, &ThisClass::RefreshGrid);
     ObservedInventory = IsValid(Inventory) ? Inventory : nullptr;
@@ -166,9 +218,7 @@ void UInventoryGridWidget::RefreshGrid()
 
         UInventoryItemWidget* ItemWidget = ItemWidgets[Used++];
         UCanvasPanelSlot* ItemSlot = CastChecked<UCanvasPanelSlot>(ItemWidget->Slot);
-        const float Step = CellSize + CellGap;
-        ItemSlot->SetPosition(FVector2D(Position.X, Position.Y) * Step);
-        ItemSlot->SetSize(FVector2D(Size.X * Step - CellGap, Size.Y * Step - CellGap));
+        LayoutItemSlot(*ItemSlot, Position, Size);
         ItemWidget->SourceGrid = this;
         ItemWidget->SetItemData(Item);
         ItemWidget->SetVisibility(ESlateVisibility::Visible);
@@ -196,4 +246,8 @@ void UInventoryGridWidget::RefreshGrid()
         ItemWidgets[Index]->ClearItemData();
         ItemWidgets[Index]->SetVisibility(ESlateVisibility::Collapsed);
     }
+
+    // Inventory changes can affect the hovered cells even while the pointer is stationary.
+    if (UInventoryDragDropOperation* Drag = PreviewDrag.Get())
+        UpdatePlacementPreview(Drag, PreviewScreenPosition);
 }

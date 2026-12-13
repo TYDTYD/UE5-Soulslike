@@ -7,6 +7,7 @@
 
 class UCanvasPanel;
 class UInventoryComponent;
+class UInventoryDragDropOperation;
 class UInventoryItemWidget;
 
 UCLASS(Abstract, Blueprintable)
@@ -26,10 +27,16 @@ public:
 protected:
     virtual void NativePreConstruct() override;
     virtual void NativeDestruct() override;
+    virtual bool NativeOnDragOver(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent,
+        UDragDropOperation* InOperation) override;
 
 private:
     friend class UInventoryDragDropOperation;
+    friend class UInventoryItemWidget;
 
+    bool TryGetCellAtLocalPosition(FVector2D LocalPosition, FIntPoint Bounds, FIntPoint& OutCell) const;
+    bool TryGetDropPosition(const UInventoryDragDropOperation& Drag, FVector2D ScreenPosition,
+        FIntPoint& OutPosition) const;
     void UpdateSlotLayer(FIntPoint Bounds);
     FIntPoint DisplayedSize = FIntPoint::ZeroValue;
 

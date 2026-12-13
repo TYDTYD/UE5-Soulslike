@@ -1,5 +1,6 @@
 #include "InventoryItemWidget.h"
 #include "InventoryDragDropOperation.h"
+#include "InventoryGridLayout.h"
 #include "InventoryGridWidget.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
@@ -58,7 +59,7 @@ void UInventoryItemWidget::NativeOnDragDetected(const FGeometry& InGeometry, con
     const FGuid Id = PressedInstanceId;
     PressedInstanceId.Invalidate();
     if (!bHasItem || !Id.IsValid() || Id != DisplayedItem.InstanceId || !SourceGrid.IsValid()
-        || CellStep <= 0.f || ActiveDrag.IsValid() || !InMouseEvent.IsMouseButtonDown(EKeys::LeftMouseButton))
+        || ActiveDrag.IsValid() || !InMouseEvent.IsMouseButtonDown(EKeys::LeftMouseButton))
         return;
 
     const FVector2D LocalSize = InGeometry.GetLocalSize();
@@ -66,8 +67,11 @@ void UInventoryItemWidget::NativeOnDragDetected(const FGeometry& InGeometry, con
         || PressedPosition.X >= LocalSize.X || PressedPosition.Y >= LocalSize.Y)
         return;
 
-    const FIntPoint GrabOffset(FMath::FloorToInt(PressedPosition.X / CellStep),
-        FMath::FloorToInt(PressedPosition.Y / CellStep));
+    FIntPoint GrabOffset;
+    if (!SourceGrid->TryGetCellAtLocalPosition(PressedPosition,
+        InventoryGrid::GetOccupiedGridSize(DisplayedItem), GrabOffset))
+        return;
+
     UInventoryDragDropOperation* Drag = NewObject<UInventoryDragDropOperation>();
     if (!Drag->InitializeDrag(SourceGrid.Get(), Id, GrabOffset)
         || Drag->OriginalPosition != DisplayedItem.GridPosition || Drag->bIsRotated != DisplayedItem.bIsRotated)

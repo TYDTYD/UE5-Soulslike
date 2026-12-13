@@ -51,7 +51,6 @@ protected:
 private:
     friend class UInventoryGridWidget;
     TWeakObjectPtr<UInventoryGridWidget> SourceGrid;
-    float CellStep = 0.f;
     FGuid PressedInstanceId;
     FVector2D PressedPosition = FVector2D::ZeroVector;
     TWeakObjectPtr<UDragDropOperation> ActiveDrag;

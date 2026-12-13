@@ -1,5 +1,6 @@
 #include "InventoryGridWidget.h"
 #include "InventoryComponent.h"
+#include "InventoryDragDropOperation.h"
 #include "InventoryGridLayout.h"
 #include "InventoryItemWidget.h"
 #include "Blueprint/WidgetTree.h"
@@ -8,6 +9,7 @@
 #include "Components/CanvasPanelSlot.h"
 #include "Components/Image.h"
 #include "Containers/BitArray.h"
+#include "Input/DragAndDrop.h"
 
 UInventoryGridWidget::UInventoryGridWidget(const FObjectInitializer& ObjectInitializer)
     : Super(ObjectInitializer)
@@ -31,10 +33,72 @@ void UInventoryGridWidget::NativePreConstruct()
     if (!SlotLayer || !ItemLayer)
         return;
 
-    SlotLayer->SetVisibility(ESlateVisibility::HitTestInvisible);
+    // The canvas receives drag events over empty cells; background images ignore input.
+    SlotLayer->SetVisibility(ESlateVisibility::Visible);
     ItemLayer->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
     DisplayedSize = FIntPoint::ZeroValue;
     RefreshGrid();
+}
+
+bool UInventoryGridWidget::TryGetCellAtLocalPosition(FVector2D LocalPosition, FIntPoint Bounds,
+    FIntPoint& OutCell) const
+{
+    if (Bounds.X <= 0 || Bounds.Y <= 0 || CellSize <= 0.f || CellGap < 0.f || LocalPosition.ContainsNaN())
+        return false;
+
+    const double Step = CellSize + CellGap;
+    // Exclude the trailing gap and any unused area in the fixed-size panel.
+    if (LocalPosition.X < 0 || LocalPosition.Y < 0
+        || LocalPosition.X >= Bounds.X * Step - CellGap || LocalPosition.Y >= Bounds.Y * Step - CellGap)
+        return false;
+
+    // Split internal gaps between adjacent cells, both when grabbing and when dragging.
+    const double HalfGap = CellGap * 0.5;
+    OutCell = FIntPoint(FMath::FloorToInt((LocalPosition.X + HalfGap) / Step),
+        FMath::FloorToInt((LocalPosition.Y + HalfGap) / Step));
+    return true;
+}
+
+bool UInventoryGridWidget::TryGetDropPosition(const UInventoryDragDropOperation& Drag,
+    FVector2D ScreenPosition, FIntPoint& OutPosition) const
+{
+    if (!SlotLayer || !IsValid(ObservedInventory) || Drag.GetSourceInventory() != ObservedInventory.Get())
+        return false;
+
+    const FGeometry& Geometry = SlotLayer->GetTickSpaceGeometry();
+    const FVector2D LocalPosition = Geometry.AbsoluteToLocal(ScreenPosition);
+    const FVector2D LocalSize = Geometry.GetLocalSize();
+    FIntPoint CursorCell;
+    if (LocalPosition.X >= LocalSize.X || LocalPosition.Y >= LocalSize.Y
+        || !TryGetCellAtLocalPosition(LocalPosition, DisplayedSize, CursorCell))
+        return false;
+
+    FItemInstanceData Item;
+    if (!Drag.TryGetSourceItem(Item))
+        return false;
+
+    const FIntPoint Candidate = CursorCell - Drag.GrabOffset;
+    if (!InventoryGrid::FitsInventoryBounds(Candidate, InventoryGrid::GetOccupiedGridSize(Item), DisplayedSize))
+        return false;
+
+    OutPosition = Candidate;
+    return true;
+}
+
+bool UInventoryGridWidget::NativeOnDragOver(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent,
+    UDragDropOperation* InOperation)
+{
+    const UInventoryDragDropOperation* Drag = Cast<UInventoryDragDropOperation>(InOperation);
+    if (!Drag)
+        return Super::NativeOnDragOver(InGeometry, InDragDropEvent, InOperation);
+
+    FIntPoint Candidate;
+    if (!TryGetDropPosition(*Drag, InDragDropEvent.GetScreenSpacePosition(), Candidate))
+        return false;
+
+    // This is a geometric candidate only. No placement or inventory mutation during hover.
+    UE_LOG(LogTemp, VeryVerbose, TEXT("Inventory drag candidate (%d, %d)"), Candidate.X, Candidate.Y);
+    return true;
 }
 
 void UInventoryGridWidget::UpdateSlotLayer(FIntPoint Bounds)
@@ -106,7 +170,6 @@ void UInventoryGridWidget::RefreshGrid()
         ItemSlot->SetPosition(FVector2D(Position.X, Position.Y) * Step);
         ItemSlot->SetSize(FVector2D(Size.X * Step - CellGap, Size.Y * Step - CellGap));
         ItemWidget->SourceGrid = this;
-        ItemWidget->CellStep = Step;
         ItemWidget->SetItemData(Item);
         ItemWidget->SetVisibility(ESlateVisibility::Visible);
 

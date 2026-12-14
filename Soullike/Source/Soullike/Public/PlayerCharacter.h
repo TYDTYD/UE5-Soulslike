@@ -33,6 +33,17 @@ protected:
 	void Look(const FInputActionValue& Value);
 	bool CanProcessGameplayInput() const;
 	void StartJumpInput();
+	void SelectWeapon(int32 Index);
+	void UseConsumable();
+
+	UPROPERTY(EditDefaultsOnly, Category="Input")
+	TObjectPtr<UInputAction> WeaponOneAction;
+	UPROPERTY(EditDefaultsOnly, Category="Input")
+	TObjectPtr<UInputAction> WeaponTwoAction;
+	UPROPERTY(EditDefaultsOnly, Category="Input")
+	TObjectPtr<UInputAction> HolsterAction;
+	UPROPERTY(EditDefaultsOnly, Category="Input")
+	TObjectPtr<UInputAction> UseConsumableAction;
 	void Interact();
 
 	// Assign the existing input assets in the character Blueprint's Class Defaults.
@@ -83,3 +94,4 @@ public:
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 
 };
+

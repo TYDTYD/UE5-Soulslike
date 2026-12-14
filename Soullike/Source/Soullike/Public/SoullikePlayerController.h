@@ -59,6 +59,9 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<class UInputMappingContext> ActiveGameplayContext;
 
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<class UInputAction> QuickMenuAction;
+
 	bool bInputContextsReady = false;
 
 	UFUNCTION(Server, Reliable)
@@ -81,3 +84,4 @@ private:
 	TWeakObjectPtr<ALootContainerActor> ViewedLootTarget;
 	FGuid ViewedLootId;
 };
+

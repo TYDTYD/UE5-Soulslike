@@ -10,6 +10,8 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "InputActionValue.h"
+#include "InputAction.h"
+#include "UObject/ConstructorHelpers.h"
 #include "InteractionComponent.h"
 #include "InventoryComponent.h"
 #include "Components/SphereComponent.h"
@@ -19,6 +21,14 @@ APlayerCharacter::APlayerCharacter()
 {
  	// Set this character to call Tick() every frame.  You can turn this off to improve performance if you don't need it.
 	PrimaryActorTick.bCanEverTick = true;
+	static ConstructorHelpers::FObjectFinder<UInputAction> One(TEXT("/Game/Input/Actions/Combat/IA_WeaponSlot1.IA_WeaponSlot1"));
+	static ConstructorHelpers::FObjectFinder<UInputAction> Two(TEXT("/Game/Input/Actions/Combat/IA_WeaponSlot2.IA_WeaponSlot2"));
+	static ConstructorHelpers::FObjectFinder<UInputAction> Holster(TEXT("/Game/Input/Actions/Combat/IA_Holster.IA_Holster"));
+	static ConstructorHelpers::FObjectFinder<UInputAction> Use(TEXT("/Game/Input/Actions/Combat/IA_UseConsumable.IA_UseConsumable"));
+	WeaponOneAction = One.Object;
+	WeaponTwoAction = Two.Object;
+	HolsterAction = Holster.Object;
+	UseConsumableAction = Use.Object;
 	PlayerInventoryComponent = CreateDefaultSubobject<UInventoryComponent>(TEXT("PlayerInventoryComponent"));
 	PlayerInteractionComponent = CreateDefaultSubobject<UInteractionComponent>(TEXT("PlayerInteractionComponent"));
 	ItemSearchSphere = CreateDefaultSubobject<USphereComponent>(TEXT("ItemSearchSphere"));
@@ -69,6 +79,14 @@ void APlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 
 	if (UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(PlayerInputComponent))
 	{
+		if (WeaponOneAction)
+			Input->BindAction(WeaponOneAction, ETriggerEvent::Started, this, &ThisClass::SelectWeapon, 0);
+		if (WeaponTwoAction)
+			Input->BindAction(WeaponTwoAction, ETriggerEvent::Started, this, &ThisClass::SelectWeapon, 1);
+		if (HolsterAction)
+			Input->BindAction(HolsterAction, ETriggerEvent::Started, this, &ThisClass::SelectWeapon, int32(INDEX_NONE));
+		if (UseConsumableAction)
+			Input->BindAction(UseConsumableAction, ETriggerEvent::Started, this, &ThisClass::UseConsumable);
 		if (MoveAction)
 			Input->BindAction(MoveAction, ETriggerEvent::Triggered, this, &APlayerCharacter::Move);
 		if (MouseLookAction)
@@ -133,3 +151,16 @@ void APlayerCharacter::Interact()
 	if (CanProcessGameplayInput() && IsValid(PlayerInteractionComponent))
 		PlayerInteractionComponent->TryInteract();
 }
+
+void APlayerCharacter::SelectWeapon(int32 Index)
+{
+	if (CanProcessGameplayInput() && PlayerInventoryComponent)
+		PlayerInventoryComponent->SelectSlot(EInventoryArea::Weapon, Index);
+}
+
+void APlayerCharacter::UseConsumable()
+{
+	if (CanProcessGameplayInput() && PlayerInventoryComponent)
+		PlayerInventoryComponent->UseQuickSlot();
+}
+

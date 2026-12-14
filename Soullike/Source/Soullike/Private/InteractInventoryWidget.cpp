@@ -64,6 +64,7 @@ void UInteractInventoryWidget::NativeOnPopupOpened()
 {
     bPopupOpen = true;
     APawn* Pawn = GetOwningPlayerPawn();
+    UInventoryGridWidget::BindSlotGrids(this, Pawn ? Pawn->FindComponentByClass<UInventoryComponent>() : nullptr);
     if (PlayerGrid)
         PlayerGrid->SetInventory(Pawn ? Pawn->FindComponentByClass<UInventoryComponent>() : nullptr);
     if (TargetGrid)
@@ -81,6 +82,7 @@ void UInteractInventoryWidget::DisconnectGrids()
 {
     const bool bWasOpen = bPopupOpen;
     bPopupOpen = false;
+    UInventoryGridWidget::BindSlotGrids(this, nullptr);
     if (PlayerGrid)
         PlayerGrid->SetInventory(nullptr);
     if (TargetGrid)
@@ -92,3 +94,4 @@ void UInteractInventoryWidget::DisconnectGrids()
             PC->NotifyLootClosed();
     }
 }
+

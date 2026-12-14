@@ -47,6 +47,7 @@ UInventoryComponent::UInventoryComponent()
 
 void UInventoryComponent::BeginPlay()
 {
+	QuickSlotCount = FMath::Clamp(QuickSlotCount, 1, 12);
 	InitializeItems();
 	Super::BeginPlay();
 }
@@ -60,7 +61,7 @@ void UInventoryComponent::InitializeItems()
 			*GetPathName(), InventorySize.X, InventorySize.Y);
 		InventorySize = FIntPoint::ZeroValue;
 		UnplacedInitialItems = MoveTemp(Items);
-		OnChangeItem.Broadcast();
+		ItemsChanged();
 		return;
 	}
 
@@ -83,6 +84,13 @@ void UInventoryComponent::InitializeItems()
 		// Blueprint defaults can be shared by many containers. Saved items need a separate restore path.
 		Item.InstanceId = FGuid::NewGuid();
 
+		if (AcceptsSlot(Item, Item.Area, Item.SlotIndex) && !FindSlot(Item.Area, Item.SlotIndex))
+		{
+			Item.GridPosition = FIntPoint(-1, -1);
+			Items.Add(Item);
+			continue;
+		}
+		Item.PlaceInGrid(Item.GridPosition);
 		if (CanPlaceItem(Item, Item.GridPosition))
 			Items.Add(Item);
 		else
@@ -103,7 +111,7 @@ void UInventoryComponent::InitializeItems()
 	}
 
 	if (!InitialItems.IsEmpty())
-		OnChangeItem.Broadcast();
+		ItemsChanged();
 }
 
 bool UInventoryComponent::CanPlaceItem(const FItemInstanceData& Item, FIntPoint TargetPosition) const
@@ -115,6 +123,8 @@ bool UInventoryComponent::CanPlaceItem(const FItemInstanceData& Item, FIntPoint 
 	const FIntPoint End = TargetPosition + Size;
 	for (const FItemInstanceData& Existing : Items)
 	{
+		if (Existing.Area != EInventoryArea::Grid)
+			continue;
 		// A move may overlap the item's own previous cells.
 		if (Item.InstanceId.IsValid() && Existing.InstanceId == Item.InstanceId)
 			continue;
@@ -165,6 +175,7 @@ bool UInventoryComponent::TryAddItem(const FItemInstanceData& Item)
 
 	// TODO : 아이템 검증 로직 추가	-> 서버쪽으로 이전 예정
 	FItemInstanceData NewItem = Item;
+	NewItem.PlaceInGrid(Item.GridPosition);
 	if (!NewItem.InstanceId.IsValid())
 		NewItem.InstanceId = FGuid::NewGuid();
 
@@ -179,7 +190,7 @@ bool UInventoryComponent::TryAddItem(const FItemInstanceData& Item)
 		return false;
 
 	Items.Add(NewItem);
-	OnChangeItem.Broadcast();
+	ItemsChanged();
 	return true;
 }
 
@@ -207,6 +218,8 @@ const FItemInstanceData* UInventoryComponent::FindItemAtPosition(FIntPoint Cell)
 
 	for (const FItemInstanceData& Item : Items)
 	{
+		if (Item.Area != EInventoryArea::Grid)
+			continue;
 		const FIntPoint Size = InventoryGrid::GetOccupiedGridSize(this, Item);
 		const FIntPoint Start = Item.GridPosition;
 		if (InventoryGrid::FitsInventoryBounds(Start, Size, InventorySize)
@@ -236,6 +249,9 @@ int32 UInventoryComponent::FindDropSource(const FGuid& InstanceId, const UInvent
 	const int32 Index = FindUniqueItemIndex(InstanceId);
 	if (Index == INDEX_NONE || !IsValidInventoryEntry(this, Items[Index]))
 		return INDEX_NONE;
+	const auto& Item = Items[Index];
+	if (Item.Area != EInventoryArea::Grid)
+		return AcceptsSlot(Item, Item.Area, Item.SlotIndex) && FindSlot(Item.Area, Item.SlotIndex) == &Item ? Index : INDEX_NONE;
 	return CanPlaceItem(Items[Index], Items[Index].GridPosition) ? Index : INDEX_NONE;
 }
 
@@ -281,9 +297,9 @@ EInventoryDropAction UInventoryComponent::EvaluateDrop(const FGuid& InstanceId, 
 void UInventoryComponent::NotifyInventoryChanges(UInventoryComponent* TargetInventory)
 {
 	// Both arrays are already committed before callbacks can refresh widgets.
-	OnChangeItem.Broadcast();
+	ItemsChanged();
 	if (TargetInventory != this && IsValid(TargetInventory))
-		TargetInventory->OnChangeItem.Broadcast();
+		TargetInventory->ItemsChanged();
 }
 
 bool UInventoryComponent::TryMergeStack(const FGuid& InstanceId, UInventoryComponent* TargetInventory, const FGuid& TargetId)
@@ -298,7 +314,7 @@ bool UInventoryComponent::TryMergeStack(const FGuid& InstanceId, UInventoryCompo
 	FItemInstanceData& Source = Items[SourceIndex];
 	FItemInstanceData& Target = TargetInventory->Items[TargetIndex];
 	const int32 Amount = GetMergeQuantity(Source, Target);
-	if (Amount <= 0 || !TargetInventory->CanPlaceItem(Target, Target.GridPosition))
+	if (Amount <= 0 || TargetInventory->FindDropSource(TargetId, TargetInventory) != TargetIndex)
 		return false;
 
 	Target.Quantity += Amount;
@@ -333,7 +349,7 @@ bool UInventoryComponent::TryTransferItem(const FGuid& InstanceId, UInventoryCom
 		return false;
 
 	FItemInstanceData Transferred = Items[Index];
-	Transferred.GridPosition = TargetPosition;
+	Transferred.PlaceInGrid(TargetPosition);
 	TargetInventory->Items.Add(Transferred);
 	Items.RemoveAt(Index);
 	NotifyInventoryChanges(TargetInventory);
@@ -355,65 +371,143 @@ bool UInventoryComponent::TryMoveItem(const FGuid& InstanceId, FIntPoint TargetP
 	if (Item->GridPosition == TargetPosition)
 		return true;
 
-	Item->GridPosition = TargetPosition;
-	OnChangeItem.Broadcast();
+	Item->PlaceInGrid(TargetPosition);
+	ItemsChanged();
 	return true;
 }
 
-// todo : 반환 결과 리턴하기 -> 로직 성공했는 지 아닌 지
 void UInventoryComponent::TryUseItem(const FItemInstanceData& Item)
 {
-	if (Item.Quantity <= 0) 
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Item quantity is zero or less. Can't use Item!"));
+	const int32 Index = FindUniqueItemIndex(Item.InstanceId);
+	if (Index == INDEX_NONE || Item.Quantity <= 0 || Items[Index].DefinitionId != Item.DefinitionId
+		|| Items[Index].Quantity < Item.Quantity)
 		return;
-	}
-
-	if (Item.DefinitionId == NAME_None)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Item DefinitionId is None. Can't use Item!"));
-		return;
-	}
-		
-	bool result = false;
-
-	// TODO : 아이템 검증 로직 추가 -> 서버쪽으로 이전 예정
-	for (FItemInstanceData& ItemInstance : Items)
-	{
-		if (ItemInstance.DefinitionId == Item.DefinitionId && ItemInstance.InstanceId == Item.InstanceId)
-		{
-			if (ItemInstance.Quantity >= Item.Quantity)
-			{
-				ItemInstance.Quantity -= Item.Quantity;
-				if (ItemInstance.Quantity <= 0)
-				{
-					Items.Remove(ItemInstance);
-				}
-				result = true;
-			}
-			break;
-		}
-	}
-
-	if (result) 
-	{
-		OnChangeItem.Broadcast();
-	}
+	Items[Index].Quantity -= Item.Quantity;
+	if (!Items[Index].Quantity)
+		Items.RemoveAt(Index);
+	ItemsChanged();
 }
 
-// todo : 반환 결과 리턴하기 -> 로직 성공했는 지 아닌 지
 void UInventoryComponent::TryRemoveItem(const FItemInstanceData& Item)
-{	
-	if (Item.DefinitionId == NAME_None)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Item DefinitionId is None. Can't remove Item!"));
+{
+	const int32 Index = FindUniqueItemIndex(Item.InstanceId);
+	if (Index == INDEX_NONE || Items[Index].DefinitionId != Item.DefinitionId)
 		return;
-	}
-
-	// TODO : 아이템 검증 로직 추가 -> 서버쪽으로 이전 예정
-	if (Items.Remove(Item))
-	{
-		OnChangeItem.Broadcast();
-	}
+	Items.RemoveAt(Index);
+	ItemsChanged();
 }
+
+const FItemInstanceData* UInventoryComponent::FindSlot(EInventoryArea Area, int32 Index) const
+{
+	if (Area == EInventoryArea::Grid || Index < 0)
+		return nullptr;
+	return Items.FindByPredicate([=](const FItemInstanceData& Item)
+	{
+		return Item.Area == Area && Item.SlotIndex == Index;
+	});
+}
+
+bool UInventoryComponent::AcceptsSlot(const FItemInstanceData& Item, EInventoryArea Area, int32 Index) const
+{
+	if (Area == EInventoryArea::Grid || Index < 0 || !Cast<APawn>(GetOwner()))
+		return false;
+	const auto* Row = USoullikeGameInstance::FindItemDefinition(this, Item.DefinitionId);
+	if (!Row || !Row->SupportsInstance(Item.Quantity))
+		return false;
+
+	const auto Type = Row->ResolveType(Item.DefinitionId);
+	if (Area == EInventoryArea::Weapon)
+		return Index < 2 && Type == EInventoryItemType::Weapon && Item.Quantity == 1;
+	return Area == EInventoryArea::Quick && Index < QuickSlotCount && Type == EInventoryItemType::Consumable;
+}
+
+EInventoryDropAction UInventoryComponent::EvaluateSlotDrop(const FGuid& Id, const UInventoryComponent* Target,
+	EInventoryArea Area, int32 Index) const
+{
+	const int32 From = FindDropSource(Id, Target);
+	if (From == INDEX_NONE || !Target->AcceptsSlot(Items[From], Area, Index))
+		return EInventoryDropAction::Invalid;
+	const auto& Item = Items[From];
+	const auto* Other = Target->FindSlot(Area, Index);
+	if (!Other)
+		return this == Target ? EInventoryDropAction::Move : EInventoryDropAction::Transfer;
+	if (Other == &Item || Target->FindDropSource(Other->InstanceId, Target) == INDEX_NONE)
+		return EInventoryDropAction::Invalid;
+	if (Area == EInventoryArea::Quick && Item.DefinitionId == Other->DefinitionId)
+	{
+		if (CanStackItems(Item, *Other))
+			return EInventoryDropAction::MergeStack;
+		const auto* Row = USoullikeGameInstance::FindItemDefinition(this, Item.DefinitionId);
+		if (Row && Row->bStackable)
+			return EInventoryDropAction::Invalid;
+	}
+	return this == Target && Item.Area == Area ? EInventoryDropAction::Move : EInventoryDropAction::Invalid;
+}
+
+bool UInventoryComponent::DropIntoSlot(const FGuid& Id, UInventoryComponent* Target, EInventoryArea Area, int32 Index)
+{
+	const auto Action = EvaluateSlotDrop(Id, Target, Area, Index);
+	if (Action == EInventoryDropAction::Invalid)
+		return false;
+	const auto* Other = Target->FindSlot(Area, Index);
+	if (Action == EInventoryDropAction::MergeStack)
+		return TryMergeStack(Id, Target, Other->InstanceId);
+
+	const int32 From = FindUniqueItemIndex(Id);
+	FItemInstanceData Item = Items[From];
+	if (Other)
+		Items[FindUniqueItemIndex(Other->InstanceId)].SlotIndex = Item.SlotIndex;
+	Item.GridPosition = FIntPoint(-1, -1);
+	Item.Area = Area;
+	Item.SlotIndex = Index;
+	if (this == Target)
+		Items[From] = Item;
+	else
+	{
+		Target->Items.Add(Item);
+		Items.RemoveAt(From);
+	}
+	NotifyInventoryChanges(Target);
+	return true;
+}
+
+void UInventoryComponent::ItemsChanged()
+{
+	const int32 PreviousWeapon = ActiveWeaponSlotIndex;
+	const int32 PreviousQuick = SelectedQuickSlotIndex;
+	if (!FindSlot(EInventoryArea::Weapon, ActiveWeaponSlotIndex))
+		ActiveWeaponSlotIndex = INDEX_NONE;
+	if (!FindSlot(EInventoryArea::Quick, SelectedQuickSlotIndex))
+		SelectedQuickSlotIndex = INDEX_NONE;
+	OnChangeItem.Broadcast();
+	if (PreviousWeapon != ActiveWeaponSlotIndex || PreviousQuick != SelectedQuickSlotIndex)
+		OnSlotSelectionChanged.Broadcast();
+}
+
+bool UInventoryComponent::SelectSlot(EInventoryArea Area, int32 Index)
+{
+	if (Area != EInventoryArea::Weapon && Area != EInventoryArea::Quick)
+		return false;
+	if (Index != INDEX_NONE && !FindSlot(Area, Index))
+		return false;
+	int32& Selected = Area == EInventoryArea::Weapon ? ActiveWeaponSlotIndex : SelectedQuickSlotIndex;
+	if (Selected != Index)
+	{
+		Selected = Index;
+		OnSlotSelectionChanged.Broadcast();
+	}
+	return true;
+}
+
+void UInventoryComponent::UseQuickSlot()
+{
+	const auto* Slot = FindSlot(EInventoryArea::Quick, SelectedQuickSlotIndex);
+	if (!Slot || FindDropSource(Slot->InstanceId, this) == INDEX_NONE)
+		return;
+	FItemInstanceData Unit = *Slot;
+	Unit.Quantity = 1;
+	TryUseItem(Unit);
+	OnQuickItemUsed.Broadcast(Unit.DefinitionId);
+}
+
 

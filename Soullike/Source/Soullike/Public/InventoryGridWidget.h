@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Styling/SlateBrush.h"
+#include "ItemInstanceData.h"
 #include "InventoryGridWidget.generated.h"
 
 class UCanvasPanel;
@@ -18,6 +19,7 @@ class SOULLIKE_API UInventoryGridWidget : public UUserWidget
     GENERATED_BODY()
 
 public:
+    static void BindSlotGrids(UUserWidget* Screen, UInventoryComponent* Inventory);
     UInventoryGridWidget(const FObjectInitializer& ObjectInitializer);
 
     UFUNCTION(BlueprintCallable, Category="Inventory")
@@ -36,6 +38,9 @@ protected:
         UDragDropOperation* InOperation) override;
 
 private:
+    EInventoryArea Area = EInventoryArea::Grid;
+    int32 FirstSlot = 0;
+    float SlotWidth = 0.f;
     friend class UInventoryDragDropOperation;
     friend class UInventoryItemWidget;
 
@@ -91,3 +96,4 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<UInventoryComponent> ObservedInventory;
 };
+

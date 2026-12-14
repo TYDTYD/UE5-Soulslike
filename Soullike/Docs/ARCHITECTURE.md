@@ -39,7 +39,12 @@
 
 ### WBP_Main 우하단 HUD
 
-`Loadout`은 화면 오른쪽 아래에 고정된다. 위쪽 `ActionRow`에는 `SkillGroup`(SkillSlotQ, SkillSlotE)과 `QuickSlot3`이 있다. 아래쪽 `WeaponRow`에는 `WeaponSlot1`과 `WeaponSlot2`가 있다. 모든 슬롯은 틀과 키만 표시하며 `QuickCount`는 숨겨져 있다.
+`Loadout`은 화면 오른쪽 아래에 고정된다. 위쪽 `ActionRow`에는 `SkillGroup`(SkillSlotQ, SkillSlotE)과 `QuickSlot3`이 있다. 아래쪽 `WeaponRow`에는 `WeaponSlot1`과 `WeaponSlot2`가 있다. UIManagerComponent의 LoadoutUI.cpp에서 소유 Pawn 변경 시 OnChangeItem과 OnSlotSelectionChanged 구독을 교체한다. 무기 두 칸과 선택 소모품의 아이콘 또는 이름을 표시한다. 활성 무기는 강조하고 QuickCount는 선택한 스택 수량만 표시한다.
+
+### 전용 슬롯
+- InventoryComponent.Items가 원본이다. Area가 Grid이면 GridPosition, Weapon 또는 Quick이면 0 기반 SlotIndex만 사용한다. 무기 2칸과 빠른 슬롯(기본 4)은 플레이어 전용이다. 전용 슬롯은 크기와 무관하게 한 칸이고 그리드에서는 회전을 포함한 정의 크기를 적용한다.
+- 일반 및 루팅 화면의 WeaponGrid0, WeaponGrid1, QuickGrid는 WBP_InventoryGrid를 재사용한다. 동일 영역 전용 슬롯끼리 교환하고 같은 종류의 중첩 가능 소모품은 병합한다. 선택은 슬롯 번호 기준이며 비면 해제한다.
+- 3번 IA_ConsumableMenu는 IMC_UI에서 유지한다. 다른 팝업이 없을 때만 WBP_ConsumableMenu를 열고 키를 놓을 때 가리킨 슬롯을 선택한다. 4번 IA_UseConsumable은 IMC_Combat에서 선택 스택을 한 개 차감하고 OnQuickItemUsed를 알린다.
 
 ## 3. 기술 정책
 - C++ / Blueprint 경계: [직접 작성]
@@ -49,3 +54,4 @@
 ## 4. 빌드 및 실행 환경
 - 프로젝트 파일 : "C:\UE5-Soulslike\Soullike\Soullike.uproject"
 - 빌드 / 테스트 방법: 사용자가 직접 실행
+

@@ -70,8 +70,8 @@ void UInventoryItemWidget::NativeOnDragDetected(const FGeometry& InGeometry, con
         || PressedPosition.X >= LocalSize.X || PressedPosition.Y >= LocalSize.Y)
         return;
 
-    FIntPoint GrabOffset;
-    if (!SourceGrid->TryGetCellAtLocalPosition(PressedPosition,
+    FIntPoint GrabOffset = FIntPoint::ZeroValue;
+    if (DisplayedItem.Area == EInventoryArea::Grid && !SourceGrid->TryGetCellAtLocalPosition(PressedPosition,
         InventoryGrid::GetOccupiedGridSize(this, DisplayedItem), GrabOffset))
         return;
 
@@ -145,6 +145,7 @@ void UInventoryItemWidget::ResetDragState(bool bCancelOperation)
 void UInventoryItemWidget::SetItemData(const FItemInstanceData& InItemData)
 {
     if (!(DisplayedItem == InItemData) || DisplayedItem.Quantity != InItemData.Quantity
+        || DisplayedItem.Area != InItemData.Area || DisplayedItem.SlotIndex != InItemData.SlotIndex
         || DisplayedItem.GridPosition != InItemData.GridPosition
         || DisplayedItem.bIsRotated != InItemData.bIsRotated)
         ResetDragState();
@@ -189,4 +190,5 @@ void UInventoryItemWidget::UpdatePresentation()
         ItemIcon->SetVisibility(Icon.IsNull() ? ESlateVisibility::Hidden : ESlateVisibility::HitTestInvisible);
     }
 }
+
 

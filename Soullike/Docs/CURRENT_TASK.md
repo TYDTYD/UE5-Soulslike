@@ -1,10 +1,10 @@
 # 현재 개발 상태
 
 - 최종 갱신: 2026-12-15
-- 입력 IA 32개 확인. IMC_Gameplay(0)에 F와 Mouse2D(Y 반전)를 통합하고 Combat(10), UI(20), System(30)을 매핑했다. IA_Emote는 0.5초 Hold 1회로 설정했다. IMC_MouseLook은 보존하고 등록에서 제외했다.
-- 일반·루팅 인벤토리는 Tab으로 닫고 다른 화면으로의 단축키 전환을 막는다. 팝업 중 GameAndUI와 UI IMC만 유지한다. 지도가 추가돼도 동일하게 이동을 차단한다. 기존 기능 외 신규 액션은 매핑만 준비했다.
-- 에셋 저장과 참조를 확인했다. 이번 C++ 변경은 빌드 및 PIE 미실행. Tab 재입력, 드래그 ESC, 루팅 권한 반환, 멀티플레이에서 팝업 전후 입력 복원 확인 필요.
-- WBP_Main 우하단 Loadout의 Q·E·3·1·2 슬롯은 모두 아이콘 없이 틀과 키만 표시한다. 구급상자와 야구방망이 패널(하위 ActiveMark 포함)을 제거하고 QuickCount는 Collapsed로 설정했다. 계층 및 저장을 확인했다. BP 컴파일 및 PIE는 미실행.
+- 입력 IA 34개. IMC_Gameplay(0), Combat(10), UI(20), System(30). 1·2 선택, H 수납, UI의 3번 0.5초 Hold 후 마우스로 가리키고 놓아 선택, Combat의 4번은 선택된 스택 1개 감소와 OnQuickItemUsed 알림까지 구현. 체력 등 효과와 서버 아이템 동기화는 미구현.
+- 일반·루팅 화면의 플레이어 전용 무기 2칸과 빠른 슬롯(QuickSlotCount 기본 4, BP에서 1~12)을 추가했다. 전용 슬롯은 한 칸, 가방 복귀 시 원래 크기 적용. 독립형 팝업과 Tab 닫기, 드래그 ESC 취소 유지.
+- DT_ItemDefinition에 BaseballBat(1×4), Axe(2×3) 예시 추가. 아직 새 ItemType 필드를 에디터에서 저장할 수 없어 Unspecified 행은 이름으로 두 무기와 Bandage, Water를 분류한다. 초기 소지품은 변경하지 않았다.
+- WBP_Main에는 선택된 빠른 슬롯 수량 및 무기 강조 표시를 연결했다. 아이콘 미지정 시 이름을 표시한다. WBP_ConsumableMenu와 IMC, 위젯, 데이터 테이블 저장 확인. C++ 빌드, BP 컴파일, PIE 미실행. 슬롯 교환과 병합·루팅, 3번 해제, 4번 소진, Pawn 교체 및 팝업 입력 복원을 확인해야 한다.
 - WBP_Main 좌하단 InfectionGroup의 100×100 원과 숫자 사이에 BiohazardMark 이미지로 /Game/Image/BioHazard_Icon을 배치했다. 68×68, 중앙에서 위로 6, 불투명도 16%. 브러시 참조, 슬롯과 저장을 확인했다. BP 컴파일 및 PIE 화면은 미확인.
 - VitalsRight는 상단 StatusRow 캡슐·십자 예시와 하단 HealthGroup 체력바로 구성된다. HealthValue의 가로 앵커 0.82는 고정 시안이다.
 - UIManagerComponent의 레벨명 검사와 HUD·블러 경로 제거 후 사용자 빌드 완료. BP_PlayerController의 UIManagerComponent에 MainHUDClass = WBP_Main, BackgroundBlurClass = WBP_BackgroundBlur를 지정하고 저장했다. BP 컴파일 후 두 클래스와 기존 Inventory, InteractInventory 매핑 유지를 확인했다. BP_TitlePlayerController는 별도 엔진 PlayerController 자식이다. PIE 미확인.
@@ -25,10 +25,11 @@
 - BP_PlayerController의 UIManagerComponent.PopupClasses에 InteractInventory → WBP_InteractInventory를 추가하고 기존 Inventory 매핑을 유지했다.
 - /Game/Inventory/BP_LootContainer는 ALootContainerActor를 상속하고 WBP_LootPrompt(F 열기)를 사용한다. 기본 메시와 충돌은 100cm 정육면체이며 InventorySize 기본값은 8×4이다. 금고와 냉장고는 자식 BP에서 설정한다.
 - ASoullikePlayerController의 서버 RPC가 대상과 접근 범위를 확인한 후 ALootContainerActor의 단독 사용 권한을 획득한다. 소유 클라이언트만 팝업을 열고 종료 요청은 세션 GUID로 검증한다.
-- 위치는 아이템이 차지하는 좌상단 칸의 0 기반 (열, 행)이며 (-1, -1)은 미배치다.
+- Grid 영역의 위치는 아이템이 차지하는 좌상단 칸의 0 기반 (열, 행)이며 (-1, -1)은 미배치다.
 - BeginPlay에서 Blueprint 초기 아이템마다 새 InstanceId를 발급한다. 유효한 지정 위치를 먼저 예약하고 나머지는 행 순서로 자동 배치한다. UI는 저장된 위치만 표시한다.
 - TryAddItem은 유효한 지정 위치를 우선하고 그 외에는 행 순서로 첫 공간을 찾는다. TryMoveItem은 요청한 위치만 검사한다.
 - 잘못된 초기 항목이나 공간 부족 항목은 런타임 UnplacedInitialItems에 보관하고 경고한다. 자동 재시도는 없다.
 - 우클릭은 OnSlotSelected를 유지한다. 좌클릭 후 드래그 감지 시 원본을 반투명하게 만들고 별도 아이템 위젯을 표시한다. 종료나 위젯 재사용 시 원본 표시를 복구한다.
 - 종료 및 팝업 실패, 거리 이탈, 대상 파괴, Pawn 소유 해제, 컨트롤러 종료 시 반환한다. 소유를 유지하는 사망 이벤트는 아직 없으므로 도입 시 서버에서 ReleaseLoot 호출이 필요하다.
 - UInventoryComponent는 점유 칸 조회, 드롭 판정, 스택 일부·전체 합치기와 플레이어 ↔ 사용 중인 금고 간 이전을 지원한다. 금고 사용 상태만 복제하며 아이템 동기화와 별도 TCP/UDP 서버 연동은 미구현이다. [RPC와 복제 설명](AI_Generated_Context_Replication_RPC.md)
+

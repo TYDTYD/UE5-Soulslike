@@ -9,6 +9,8 @@
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnChangeItem);
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnQuickItemUsed, FName, DefinitionId);
+
 UENUM(BlueprintType)
 enum class EInventoryDropAction : uint8
 {
@@ -41,6 +43,28 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Inventory")
 	FOnChangeItem OnChangeItem;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Inventory|Slots", meta=(ClampMin="1", ClampMax="12"))
+	int32 QuickSlotCount = 4;
+
+	UPROPERTY(BlueprintReadOnly, Category="Inventory|Slots")
+	int32 ActiveWeaponSlotIndex = INDEX_NONE;
+
+	UPROPERTY(BlueprintReadOnly, Category="Inventory|Slots")
+	int32 SelectedQuickSlotIndex = INDEX_NONE;
+
+	UPROPERTY(BlueprintAssignable, Category="Inventory|Slots")
+	FOnChangeItem OnSlotSelectionChanged;
+
+	UPROPERTY(BlueprintAssignable, Category="Inventory|Slots")
+	FOnQuickItemUsed OnQuickItemUsed;
+
+	const FItemInstanceData* FindSlot(EInventoryArea Area, int32 Index) const;
+	bool SelectSlot(EInventoryArea Area, int32 Index);
+	void UseQuickSlot();
+	EInventoryDropAction EvaluateSlotDrop(const FGuid& Id, const UInventoryComponent* Target,
+		EInventoryArea Area, int32 Index) const;
+	bool DropIntoSlot(const FGuid& Id, UInventoryComponent* Target, EInventoryArea Area, int32 Index);
+
 	UFUNCTION(BlueprintCallable, Category = "Inventory")
 	bool TryAddItem(const FItemInstanceData& Item);
 
@@ -68,6 +92,8 @@ public:
 	bool TryTransferItem(const FGuid& InstanceId, UInventoryComponent* TargetInventory, FIntPoint TargetPosition);
 
 private:
+	bool AcceptsSlot(const FItemInstanceData& Item, EInventoryArea Area, int32 Index) const;
+	void ItemsChanged();
 	int32 FindUniqueItemIndex(const FGuid& InstanceId) const;
 	int32 FindDropSource(const FGuid& InstanceId, const UInventoryComponent* TargetInventory) const;
 	int32 FindTransferSource(const FGuid& InstanceId, const UInventoryComponent* TargetInventory, FIntPoint TargetPosition) const;
@@ -79,3 +105,4 @@ private:
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Inventory")
 	TArray<FItemInstanceData> UnplacedInitialItems;
 };
+

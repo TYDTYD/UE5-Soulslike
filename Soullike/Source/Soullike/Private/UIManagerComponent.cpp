@@ -1,4 +1,5 @@
 #include "UIManagerComponent.h"
+#include "UObject/ConstructorHelpers.h"
 #include "InteractInventoryWidget.h"
 #include "InventoryComponent.h"
 #include "SoullikePlayerController.h"
@@ -19,6 +20,8 @@ namespace
 UUIManagerComponent::UUIManagerComponent()
 {
     PrimaryComponentTick.bCanEverTick = false;
+    static ConstructorHelpers::FClassFinder<UPopupWidgetBase> Menu(TEXT("/Game/UI/WBP_ConsumableMenu"));
+    QuickMenuClass = Menu.Class;
 }
 
 void UUIManagerComponent::BeginPlay()
@@ -26,7 +29,11 @@ void UUIManagerComponent::BeginPlay()
     Super::BeginPlay();
 
     APlayerController* PC = Cast<APlayerController>(GetOwner());
-    if (!MainHUDClass || !PC || !PC->IsLocalController() || !PC->GetLocalPlayer())
+    if (!PC || !PC->IsLocalController() || !PC->GetLocalPlayer())
+        return;
+    PC->OnPossessedPawnChanged.AddUniqueDynamic(this, &ThisClass::OnPlayerPawnChanged);
+    OnPlayerPawnChanged(nullptr, PC->GetPawn());
+    if (!MainHUDClass)
         return;
 
     MainHUDWidget = CreateWidget<UUserWidget>(PC, MainHUDClass);
@@ -34,7 +41,10 @@ void UUIManagerComponent::BeginPlay()
     {
         MainHUDWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
         if (MainHUDWidget->AddToPlayerScreen(0))
+        {
+            RefreshLoadout();
             return;
+        }
         MainHUDWidget = nullptr;
     }
 
@@ -67,10 +77,14 @@ UPopupWidgetBase* UUIManagerComponent::OpenPopupInternal(EPopupType Type, UInven
     APlayerController* PC = Cast<APlayerController>(GetOwner());
     if (!PC || !PC->IsLocalController())
         return nullptr;
+    // A hold started before a different screen opened cannot spill into that screen.
+    bCanOpenQuickMenu = false;
     UPopupWidgetBase* Popup = PopupInstances.FindRef(Type);
     if (!IsValid(Popup))
     {
         TSubclassOf<UPopupWidgetBase> Class = PopupClasses.FindRef(Type);
+        if (!Class && Type == EPopupType::ConsumableMenu)
+            Class = QuickMenuClass;
         if (!Class && Type == EPopupType::Inventory)
             Class = InventoryWidgetClass;
         if (!Class)
@@ -259,6 +273,9 @@ void UUIManagerComponent::RefreshPopupState()
 
 void UUIManagerComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+    if (auto* PC = Cast<APlayerController>(GetOwner()))
+        PC->OnPossessedPawnChanged.RemoveDynamic(this, &ThisClass::OnPlayerPawnChanged);
+    OnPlayerPawnChanged(nullptr, nullptr);
     if (IsValid(MainHUDWidget))
         MainHUDWidget->RemoveFromParent();
     MainHUDWidget = nullptr;
@@ -277,3 +294,4 @@ void UUIManagerComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
     PopupInstances.Empty();
     Super::EndPlay(EndPlayReason);
 }
+

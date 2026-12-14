@@ -46,6 +46,15 @@ bool UInventoryGridWidget::TryGetCellAtLocalPosition(FVector2D LocalPosition, FI
     if (Bounds.X <= 0 || Bounds.Y <= 0 || CellSize <= 0.f || CellGap < 0.f || LocalPosition.ContainsNaN())
         return false;
 
+    if (Area != EInventoryArea::Grid)
+    {
+        const double Pitch = SlotWidth + CellGap;
+        if (LocalPosition.X < 0 || LocalPosition.Y < 0 || LocalPosition.Y >= CellSize
+            || LocalPosition.X >= Bounds.X * Pitch - CellGap)
+            return false;
+        OutCell = FIntPoint(FMath::FloorToInt((LocalPosition.X + CellGap * 0.5) / Pitch), 0);
+        return true;
+    }
     const double Step = CellSize + CellGap;
     // Exclude the trailing gap and any unused area in the fixed-size panel.
     if (LocalPosition.X < 0 || LocalPosition.Y < 0
@@ -87,6 +96,14 @@ bool UInventoryGridWidget::ResolveDrop(const UInventoryDragDropOperation& Drag,
     if (!Drag.TryGetSourceItem(Item))
         return false;
 
+    if (Area != EInventoryArea::Grid)
+    {
+        OutDrop.Position = CursorCell;
+        OutDrop.Size = FIntPoint(1, 1);
+        OutDrop.Action = Drag.GetSourceInventory()->EvaluateSlotDrop(Item.InstanceId, ObservedInventory.Get(),
+            Area, FirstSlot + CursorCell.X);
+        return true;
+    }
     OutDrop.Position = CursorCell - Drag.GrabOffset;
     OutDrop.Action = Drag.GetSourceInventory()->EvaluateDrop(Item.InstanceId, ObservedInventory.Get(),
         CursorCell, OutDrop.Position);
@@ -138,6 +155,8 @@ bool UInventoryGridWidget::NativeOnDrop(const FGeometry& InGeometry, const FDrag
         return false;
 
     UInventoryComponent* Source = Drag->GetSourceInventory();
+    if (Area != EInventoryArea::Grid)
+        return Source->DropIntoSlot(Drag->InstanceId, ObservedInventory.Get(), Area, FirstSlot + Drop.Position.X);
     switch (Drop.Action)
     {
     case EInventoryDropAction::Move:
@@ -153,6 +172,12 @@ bool UInventoryGridWidget::NativeOnDrop(const FGeometry& InGeometry, const FDrag
 
 void UInventoryGridWidget::LayoutItemSlot(UCanvasPanelSlot& ItemSlot, FIntPoint Position, FIntPoint Size) const
 {
+    if (Area != EInventoryArea::Grid)
+    {
+        ItemSlot.SetPosition(FVector2D(Position.X * (SlotWidth + CellGap), 0));
+        ItemSlot.SetSize(FVector2D(SlotWidth, CellSize));
+        return;
+    }
     const float Step = CellSize + CellGap;
     ItemSlot.SetPosition(FVector2D(Position.X, Position.Y) * Step);
     ItemSlot.SetSize(FVector2D(Size.X * Step - CellGap, Size.Y * Step - CellGap));
@@ -222,6 +247,8 @@ void UInventoryGridWidget::UpdateSlotLayer(FIntPoint Bounds)
         UCanvasPanelSlot* CellSlot = SlotLayer->AddChildToCanvas(Cell);
         CellSlot->SetPosition(FVector2D(Index % Bounds.X, Index / Bounds.X) * Step);
         CellSlot->SetSize(FVector2D(CellSize, CellSize));
+        if (Area != EInventoryArea::Grid)
+            LayoutItemSlot(*CellSlot, FIntPoint(Index, 0), FIntPoint(1, 1));
     }
     DisplayedSize = Bounds;
 }
@@ -235,10 +262,17 @@ void UInventoryGridWidget::SetInventory(UInventoryComponent* Inventory)
             ItemWidget->ResetDragState();
     }
     if (IsValid(ObservedInventory))
+    {
         ObservedInventory->OnChangeItem.RemoveDynamic(this, &ThisClass::RefreshGrid);
+        ObservedInventory->OnSlotSelectionChanged.RemoveDynamic(this, &ThisClass::RefreshGrid);
+    }
     ObservedInventory = IsValid(Inventory) ? Inventory : nullptr;
     if (ObservedInventory)
+    {
         ObservedInventory->OnChangeItem.AddUniqueDynamic(this, &ThisClass::RefreshGrid);
+        if (Area != EInventoryArea::Grid)
+            ObservedInventory->OnSlotSelectionChanged.AddUniqueDynamic(this, &ThisClass::RefreshGrid);
+    }
     RefreshGrid();
 }
 
@@ -248,6 +282,12 @@ void UInventoryGridWidget::RefreshGrid()
         return;
 
     FIntPoint Bounds = IsValid(ObservedInventory) ? ObservedInventory->InventorySize : FIntPoint::ZeroValue;
+    if (ObservedInventory && Area != EInventoryArea::Grid)
+        Bounds = FIntPoint(Area == EInventoryArea::Weapon ? 1 : ObservedInventory->QuickSlotCount, 1);
+    auto IsDisplayed = [this](const FItemInstanceData& Item)
+    {
+        return Item.Area == Area && (Area != EInventoryArea::Weapon || Item.SlotIndex == FirstSlot);
+    };
     if (Bounds.X <= 0 || Bounds.Y <= 0 || Bounds.X > MAX_int32 / Bounds.Y)
         Bounds = FIntPoint::ZeroValue;
 
@@ -262,10 +302,19 @@ void UInventoryGridWidget::RefreshGrid()
         if (SourceIndex != INDEX_NONE)
         {
             const FGuid Id = ItemWidgets[SourceIndex]->DisplayedItem.InstanceId;
-            const int32 NewIndex = ObservedInventory->Items.IndexOfByPredicate([Id](const FItemInstanceData& Item)
+            int32 NewIndex = INDEX_NONE;
+            int32 VisibleIndex = 0;
+            for (const auto& Item : ObservedInventory->Items)
             {
-                return Item.InstanceId == Id;
-            });
+                if (!IsDisplayed(Item))
+                    continue;
+                if (Item.InstanceId == Id)
+                {
+                    NewIndex = VisibleIndex;
+                    break;
+                }
+                ++VisibleIndex;
+            }
             if (NewIndex == INDEX_NONE)
                 ItemWidgets[SourceIndex]->ResetDragState();
             else if (NewIndex != SourceIndex && ItemWidgets.IsValidIndex(NewIndex))
@@ -277,7 +326,7 @@ void UInventoryGridWidget::RefreshGrid()
     int32 Used = 0;
     auto TryDisplay = [&](const FItemInstanceData& Item, FIntPoint Position)
     {
-        const FIntPoint Size = InventoryGrid::GetOccupiedGridSize(this, Item);
+        const FIntPoint Size = Area == EInventoryArea::Grid ? InventoryGrid::GetOccupiedGridSize(this, Item) : FIntPoint(1, 1);
         if (!InventoryGrid::FitsInventoryBounds(Position, Size, Bounds))
             return false;
 
@@ -300,6 +349,13 @@ void UInventoryGridWidget::RefreshGrid()
         LayoutItemSlot(*ItemSlot, Position, Size);
         ItemWidget->SourceGrid = this;
         ItemWidget->SetItemData(Item);
+        if (Area != EInventoryArea::Grid)
+        {
+            const int32 Selected = Area == EInventoryArea::Weapon
+                ? ObservedInventory->ActiveWeaponSlotIndex : ObservedInventory->SelectedQuickSlotIndex;
+            ItemWidget->SetColorAndOpacity(Selected == Item.SlotIndex
+                ? FLinearColor(1.f, .78f, .38f) : FLinearColor::White);
+        }
         ItemWidget->SetVisibility(ESlateVisibility::Visible);
 
         for (int32 Y = Position.Y; Y < End.Y; ++Y)
@@ -314,7 +370,10 @@ void UInventoryGridWidget::RefreshGrid()
         // Only render committed positions. The component owns automatic placement.
         for (const FItemInstanceData& Item : ObservedInventory->Items)
         {
-            if (!TryDisplay(Item, Item.GridPosition))
+            if (!IsDisplayed(Item))
+                continue;
+            const FIntPoint Position = Area == EInventoryArea::Grid ? Item.GridPosition : FIntPoint(Item.SlotIndex - FirstSlot, 0);
+            if (!TryDisplay(Item, Position))
                 UE_LOG(LogTemp, Warning, TEXT("Cannot display %s at (%d, %d)."),
                     *Item.DefinitionId.ToString(), Item.GridPosition.X, Item.GridPosition.Y);
         }
@@ -330,3 +389,26 @@ void UInventoryGridWidget::RefreshGrid()
     if (UInventoryDragDropOperation* Drag = PreviewDrag.Get())
         UpdatePlacementPreview(Drag, PreviewScreenPosition);
 }
+
+void UInventoryGridWidget::BindSlotGrids(UUserWidget* Screen, UInventoryComponent* Inventory)
+{
+    auto Bind = [Screen, Inventory](FName Name, EInventoryArea InArea, int32 Index)
+    {
+        auto* Grid = Cast<UInventoryGridWidget>(Screen->GetWidgetFromName(Name));
+        auto* Layout = Grid ? Cast<UCanvasPanelSlot>(Grid->Slot) : nullptr;
+        if (!Layout)
+            return;
+        Grid->Area = InArea;
+        Grid->FirstSlot = Index;
+        const FVector2D Size = Layout->GetSize();
+        const int32 Count = Inventory && InArea == EInventoryArea::Quick ? Inventory->QuickSlotCount : 1;
+        Grid->CellGap = 8.f;
+        Grid->CellSize = Size.Y;
+        Grid->SlotWidth = (Size.X + Grid->CellGap) / FMath::Max(1, Count) - Grid->CellGap;
+        Grid->SetInventory(Inventory);
+    };
+    Bind(TEXT("WeaponGrid0"), EInventoryArea::Weapon, 0);
+    Bind(TEXT("WeaponGrid1"), EInventoryArea::Weapon, 1);
+    Bind(TEXT("QuickGrid"), EInventoryArea::Quick, 0);
+}
+

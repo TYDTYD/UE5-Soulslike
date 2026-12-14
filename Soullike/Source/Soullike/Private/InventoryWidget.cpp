@@ -13,6 +13,7 @@ void UInventoryWidget::NativeConstruct()
 
 void UInventoryWidget::NativeDestruct()
 {
+    UInventoryGridWidget::BindSlotGrids(this, nullptr);
     if (PlayerGrid)
         PlayerGrid->SetInventory(nullptr);
     if (CloseButton)
@@ -28,6 +29,7 @@ void UInventoryWidget::HandleCloseClicked()
 void UInventoryWidget::NativeOnPopupOpened()
 {
     APawn* Pawn = GetOwningPlayerPawn();
+    UInventoryGridWidget::BindSlotGrids(this, Pawn ? Pawn->FindComponentByClass<UInventoryComponent>() : nullptr);
     if (PlayerGrid)
         PlayerGrid->SetInventory(Pawn ? Pawn->FindComponentByClass<UInventoryComponent>() : nullptr);
     Super::NativeOnPopupOpened();
@@ -35,6 +37,7 @@ void UInventoryWidget::NativeOnPopupOpened()
 
 void UInventoryWidget::NativeOnPopupClosed()
 {
+    UInventoryGridWidget::BindSlotGrids(this, nullptr);
     if (PlayerGrid)
         PlayerGrid->SetInventory(nullptr);
     Super::NativeOnPopupClosed();
@@ -45,3 +48,4 @@ void UInventoryWidget::RefreshInventory()
     if (PlayerGrid)
         PlayerGrid->RefreshGrid();
 }
+

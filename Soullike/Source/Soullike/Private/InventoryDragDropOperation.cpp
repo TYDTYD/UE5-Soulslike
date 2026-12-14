@@ -29,7 +29,8 @@ bool UInventoryDragDropOperation::InitializeDrag(UInventoryGridWidget* InSourceG
         return false;
 
     const FIntPoint Size = InventoryGrid::GetOccupiedGridSize(Inventory, *Item);
-    if (!InventoryGrid::FitsInventoryBounds(Item->GridPosition, Size, Inventory->InventorySize)
+    if (Item->Area != InSourceGrid->Area
+        || (Item->Area == EInventoryArea::Grid && !InventoryGrid::FitsInventoryBounds(Item->GridPosition, Size, Inventory->InventorySize))
         || !InventoryGrid::FitsInventoryBounds(InGrabOffset, FIntPoint(1, 1), Size))
         return false;
 
@@ -37,6 +38,8 @@ bool UInventoryDragDropOperation::InitializeDrag(UInventoryGridWidget* InSourceG
     SourceInventory = Inventory;
     InstanceId = InInstanceId;
     OriginalDefinitionId = Item->DefinitionId;
+    OriginalArea = Item->Area;
+    OriginalSlot = Item->SlotIndex;
     OriginalPosition = Item->GridPosition;
     OriginalSize = Size;
     OriginalQuantity = Item->Quantity;
@@ -58,8 +61,9 @@ bool UInventoryDragDropOperation::TryGetSourceItem(FItemInstanceData& OutItem) c
     if (!Item || Item->Quantity != OriginalQuantity || Item->DefinitionId != OriginalDefinitionId
         || Item->GridPosition != OriginalPosition || InventoryGrid::GetOccupiedGridSize(Inventory, *Item) != OriginalSize
         || Item->bIsRotated != bIsRotated
-        || !InventoryGrid::FitsInventoryBounds(OriginalPosition,
-            OriginalSize, Inventory->InventorySize))
+        || Item->Area != OriginalArea || Item->SlotIndex != OriginalSlot
+        || (OriginalArea == EInventoryArea::Grid && !InventoryGrid::FitsInventoryBounds(OriginalPosition,
+            OriginalSize, Inventory->InventorySize)))
         return false;
 
     OutItem = *Item;
@@ -75,3 +79,4 @@ UInventoryGridWidget* UInventoryDragDropOperation::GetSourceGrid() const
 {
     return SourceGrid.Get();
 }
+

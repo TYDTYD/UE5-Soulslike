@@ -12,6 +12,7 @@
 #include "LootContainerActor.h"
 #include "TimerManager.h"
 #include "InputMappingContext.h"
+#include "InputAction.h"
 #include "PlayerCharacter.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -135,6 +136,14 @@ void ASoullikePlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();	
 	UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(InputComponent);
+	if (Input && QuickMenuAction && UIManagerComponent)
+	{
+		auto* UI = UIManagerComponent.Get();
+		Input->BindAction(QuickMenuAction, ETriggerEvent::Started, UI, &UUIManagerComponent::BeginQuickMenuInput);
+		Input->BindAction(QuickMenuAction, ETriggerEvent::Triggered, UI, &UUIManagerComponent::OpenQuickMenu);
+		Input->BindAction(QuickMenuAction, ETriggerEvent::Completed, UI, &UUIManagerComponent::ConfirmQuickMenu);
+		Input->BindAction(QuickMenuAction, ETriggerEvent::Canceled, UI, &UUIManagerComponent::CancelQuickMenu);
+	}
 	if (Input && UIAction && UIManagerComponent)
 	{
 		Input->BindAction(UIAction, ETriggerEvent::Started, UIManagerComponent.Get(), &UUIManagerComponent::ToggleInventory);
@@ -147,6 +156,8 @@ ASoullikePlayerController::ASoullikePlayerController()
 
 	static ConstructorHelpers::FObjectFinder<UInputMappingContext> Combat(TEXT("/Game/Input/IMC_Combat.IMC_Combat"));
 	static ConstructorHelpers::FObjectFinder<UInputMappingContext> System(TEXT("/Game/Input/IMC_System.IMC_System"));
+	static ConstructorHelpers::FObjectFinder<UInputAction> QuickMenu(TEXT("/Game/Input/Actions/UI/IA_ConsumableMenu.IA_ConsumableMenu"));
+	QuickMenuAction = QuickMenu.Object;
 	CombatMappingContext = Combat.Object;
 	SystemMappingContext = System.Object;
 }
@@ -214,3 +225,4 @@ void ASoullikePlayerController::ClearInputContexts()
 	}
 	ActiveGameplayContext = nullptr;
 }
+

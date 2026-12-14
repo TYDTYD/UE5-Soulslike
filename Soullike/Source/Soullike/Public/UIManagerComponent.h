@@ -15,7 +15,8 @@ enum class EPopupType : uint8
     Settings, 
     ItemDetails, 
     Confirmation,
-    InteractInventory
+    InteractInventory,
+    ConsumableMenu
 };
 
 UCLASS(ClassGroup=(UI), meta=(BlueprintSpawnableComponent))
@@ -69,6 +70,24 @@ protected:
 
 private:
     friend class UPopupWidgetBase;
+    friend class ASoullikePlayerController;
+
+    UFUNCTION()
+    void OnPlayerPawnChanged(APawn* OldPawn, APawn* NewPawn);
+
+    UFUNCTION()
+    void RefreshLoadout();
+
+    TWeakObjectPtr<UInventoryComponent> PlayerItems;
+    void BeginQuickMenuInput();
+    void OpenQuickMenu();
+    void ConfirmQuickMenu();
+    void CancelQuickMenu();
+    void FinishQuickMenu(bool bConfirm);
+    bool bCanOpenQuickMenu = false;
+
+    UPROPERTY(EditDefaultsOnly, Category="UI|Popup")
+    TSubclassOf<UPopupWidgetBase> QuickMenuClass;
     bool HandlePopupShortcut(UPopupWidgetBase* Popup, const FKeyEvent& KeyEvent);
     UPopupWidgetBase* OpenPopupInternal(EPopupType Type, UInventoryComponent* TargetInventory);
     void RefreshPopupState();
@@ -87,3 +106,4 @@ private:
     bool bOwnsInputState = false;
     bool bPreviousMouseCursor = false;
 };
+

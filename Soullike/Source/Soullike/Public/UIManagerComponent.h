@@ -68,6 +68,8 @@ protected:
     TSubclassOf<UUserWidget> BackgroundBlurClass;
 
 private:
+    friend class UPopupWidgetBase;
+    bool HandlePopupShortcut(UPopupWidgetBase* Popup, const FKeyEvent& KeyEvent);
     UPopupWidgetBase* OpenPopupInternal(EPopupType Type, UInventoryComponent* TargetInventory);
     void RefreshPopupState();
     void RefreshBackgroundBlur(APlayerController* PC);

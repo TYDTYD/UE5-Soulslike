@@ -11,6 +11,9 @@
 #include "InventoryComponent.h"
 #include "LootContainerActor.h"
 #include "TimerManager.h"
+#include "InputMappingContext.h"
+#include "PlayerCharacter.h"
+#include "UObject/ConstructorHelpers.h"
 
 bool ASoullikePlayerController::RequestLoot(ALootContainerActor* Target)
 {
@@ -115,6 +118,7 @@ void ASoullikePlayerController::OnUnPossess()
 {
 	ReleaseLoot();
 	Super::OnUnPossess();
+	RefreshInputContexts();
 }
 
 void ASoullikePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -122,6 +126,8 @@ void ASoullikePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason
 	ReleaseLoot();
 	ViewedLootId.Invalidate();
 	ViewedLootTarget.Reset();
+	bInputContextsReady = false;
+	ClearInputContexts();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -138,29 +144,73 @@ void ASoullikePlayerController::SetupInputComponent()
 ASoullikePlayerController::ASoullikePlayerController()
 {
 	UIManagerComponent = CreateDefaultSubobject<UUIManagerComponent>(TEXT("UIManagerComponent"));
+
+	static ConstructorHelpers::FObjectFinder<UInputMappingContext> Combat(TEXT("/Game/Input/IMC_Combat.IMC_Combat"));
+	static ConstructorHelpers::FObjectFinder<UInputMappingContext> System(TEXT("/Game/Input/IMC_System.IMC_System"));
+	CombatMappingContext = Combat.Object;
+	SystemMappingContext = System.Object;
 }
 
 void ASoullikePlayerController::BeginPlay()
 {
 	Super::BeginPlay();
+	if (!IsLocalController())
+		return;
 
-	if (ULocalPlayer* LocalPlayer = Cast<ULocalPlayer>(Player))
-	{
-		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
-		{
-			if (UIMappingContext)
-			{
-				Subsystem->AddMappingContext(UIMappingContext, 10);
-			}
-		}
-	}
-
-	if (IsLocalController())
+	bInputContextsReady = true;
+	RefreshInputContexts();
+	if (!UIManagerComponent->HasOpenPopups())
 	{
 		SetInputMode(FInputModeGameOnly());
-		// Preserve the Blueprint's Set Input Mode Game Only "Flush Input" option.
 		FlushPressedKeys();
 		bShowMouseCursor = false;
 	}
 }
 
+void ASoullikePlayerController::RefreshInputContexts()
+{
+	if (!bInputContextsReady)
+		return;
+
+	ULocalPlayer* Local = GetLocalPlayer();
+	auto* Input = Local ? Local->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>() : nullptr;
+	if (!Input)
+		return;
+
+	const bool bPopup = UIManagerComponent->HasOpenPopups();
+	const APlayerCharacter* PlayerPawn = Cast<APlayerCharacter>(GetPawn());
+	UInputMappingContext* Gameplay = PlayerPawn && !bPopup ? PlayerPawn->DefaultMappingContext.Get() : nullptr;
+	if (ActiveGameplayContext && ActiveGameplayContext != Gameplay)
+		Input->RemoveMappingContext(ActiveGameplayContext);
+	ActiveGameplayContext = Gameplay;
+
+	// Leave unrelated local-player contexts intact. Rebuild after current input dispatch.
+	auto SetContext = [Input](UInputMappingContext* Context, int32 Priority, bool bEnabled)
+	{
+		if (!Context || Input->HasMappingContext(Context) == bEnabled)
+			return;
+		if (bEnabled)
+			Input->AddMappingContext(Context, Priority);
+		else
+			Input->RemoveMappingContext(Context);
+	};
+	SetContext(Gameplay, 0, true);
+	SetContext(CombatMappingContext, 10, PlayerPawn && !bPopup);
+	SetContext(UIMappingContext, 20, true);
+	SetContext(SystemMappingContext, 30, !bPopup);
+}
+
+void ASoullikePlayerController::ClearInputContexts()
+{
+	ULocalPlayer* Local = GetLocalPlayer();
+	auto* Input = Local ? Local->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>() : nullptr;
+	if (!Input)
+		return;
+	for (UInputMappingContext* Context : { ActiveGameplayContext.Get(), CombatMappingContext.Get(),
+		UIMappingContext.Get(), SystemMappingContext.Get() })
+	{
+		if (Context && Input->HasMappingContext(Context))
+			Input->RemoveMappingContext(Context);
+	}
+	ActiveGameplayContext = nullptr;
+}

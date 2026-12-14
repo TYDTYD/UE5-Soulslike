@@ -1,10 +1,16 @@
 # 현재 개발 상태
 
-- 최종 갱신: 2026-12-13
+- 최종 갱신: 2026-12-15
+- 입력 IA 32개 확인. IMC_Gameplay(0)에 F와 Mouse2D(Y 반전)를 통합하고 Combat(10), UI(20), System(30)을 매핑했다. IA_Emote는 0.5초 Hold 1회로 설정했다. IMC_MouseLook은 보존하고 등록에서 제외했다.
+- 일반·루팅 인벤토리는 Tab으로 닫고 다른 화면으로의 단축키 전환을 막는다. 팝업 중 GameAndUI와 UI IMC만 유지한다. 지도가 추가돼도 동일하게 이동을 차단한다. 기존 기능 외 신규 액션은 매핑만 준비했다.
+- 에셋 저장과 참조를 확인했다. 이번 C++ 변경은 빌드 및 PIE 미실행. Tab 재입력, 드래그 ESC, 루팅 권한 반환, 멀티플레이에서 팝업 전후 입력 복원 확인 필요.
+- WBP_Main 우하단 Loadout의 Q·E·3·1·2 슬롯은 모두 아이콘 없이 틀과 키만 표시한다. 구급상자와 야구방망이 패널(하위 ActiveMark 포함)을 제거하고 QuickCount는 Collapsed로 설정했다. 계층 및 저장을 확인했다. BP 컴파일 및 PIE는 미실행.
+- WBP_Main 좌하단 InfectionGroup의 100×100 원과 숫자 사이에 BiohazardMark 이미지로 /Game/Image/BioHazard_Icon을 배치했다. 68×68, 중앙에서 위로 6, 불투명도 16%. 브러시 참조, 슬롯과 저장을 확인했다. BP 컴파일 및 PIE 화면은 미확인.
+- VitalsRight는 상단 StatusRow 캡슐·십자 예시와 하단 HealthGroup 체력바로 구성된다. HealthValue의 가로 앵커 0.82는 고정 시안이다.
 - UIManagerComponent의 레벨명 검사와 HUD·블러 경로 제거 후 사용자 빌드 완료. BP_PlayerController의 UIManagerComponent에 MainHUDClass = WBP_Main, BackgroundBlurClass = WBP_BackgroundBlur를 지정하고 저장했다. BP 컴파일 후 두 클래스와 기존 Inventory, InteractInventory 매핑 유지를 확인했다. BP_TitlePlayerController는 별도 엔진 PlayerController 자식이다. PIE 미확인.
 - UIManagerComponent가 WBP_BackgroundBlur 하나를 관리한다. PopupBlur 강도 6, PopupTint 알파 0.55. WBP_Inventory의 개별 배경을 제거하고 InventoryScale 루트를 복원했다. 일반·루팅 인벤토리의 ScreenTint는 Collapsed로 설정했다. 세 위젯 BP 컴파일과 저장 확인.
 - WBP_Main은 상시 표시용 HUD로 UserWidget을 직접 상속한다. WBP_PopupBase 상속 제거 후 위젯 62개의 계층 유지와 블루프린트 컴파일 성공을 확인했다.
-- UIManagerComponent가 Main 진입 시 로컬 플레이어 화면에 WBP_Main을 상시 표시하고 EndPlay에서 제거한다. 좌하단 체력, 우하단 아이템 3칸과 무기 1칸, 우상단 타이머는 시안용 고정값이다.
+- UIManagerComponent가 Main 진입 시 로컬 플레이어 화면에 WBP_Main을 상시 표시하고 EndPlay에서 제거한다. 좌하단 감염도와 체력, 우하단 슬롯, 우상단 타이머는 시안용 고정값이다.
 - 작업 브랜치: C:\UE5-Soulslike
 - 상태: Phase 3 사용자 빌드 성공. Phase 4 드래그 UI 연결 구현. Phase 4 사용자 빌드 및 실행 확인 대기. BP_LootContainer Replicates 및 멀티 PIE 미검증.
 - 확인할 항목은 플레이어 ↔ 금고 양방향 이전, 동일·교차 인벤토리의 전체 및 부분 합치기, 가장자리 합치기, 최대 수량 거부, ESC 취소다.

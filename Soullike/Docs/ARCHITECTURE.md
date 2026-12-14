@@ -16,6 +16,8 @@
 4. 50명 이상 접속 가능한 멀티 플레이 기반으로 구현
 
 ## 2. 시스템 간 관계와 데이터 흐름
+- 로컬 SoullikePlayerController가 Pawn 재시작과 팝업 상태에 따라 Enhanced Input 컨텍스트를 관리한다. 플레이어 캐릭터의 IMC_Gameplay(0, 마우스 시점 포함)와 IMC_Combat(10)은 플레이어 캐릭터 소유 중 사용한다. IMC_UI(20)는 유지하고 IMC_System(30)은 팝업 중 해제한다.
+- UIManagerComponent는 첫 팝업부터 마지막 팝업 종료까지 GameAndUI에서 UI 컨텍스트만 유지하고 이후 GameOnly로 복귀한다. TogglePopup은 다른 화면으로 전환하지 않는다. Tab은 일반·루팅 인벤토리를 닫으며 드래그 중에는 무시한다. ESC는 드래그·확인창 취소용으로 유지한다. 명시적인 OpenPopup은 하위 확인창 등 스택 구성을 지원한다.
 
 - 아이템 정의: USoullikeGameInstance.ItemDefinitions가 FItemDefinitionData 테이블을 참조한다. DefinitionId를 행 이름으로 사용해 이름, 설명, 아이콘, GridSize, bStackable, MaxStackSize를 조회한다. 행이 없으면 초기 배치와 획득을 거부한다. Blueprint 초기 아이템은 인스턴스마다 새 GUID를 받는다.
 - C++ 팝업 구조: UPopupWidgetBase는 공통 열기·닫기 및 포커스를 담당한다. UInventoryWidget은 플레이어 그리드, UInteractInventoryWidget은 플레이어와 대상 그리드를 관리한다. 두 화면의 PlayerGrid와 루팅 화면의 TargetGrid는 WBP_InventoryGrid를 사용한다. 행과 열은 연결된 InventoryComponent의 InventorySize를 따른다.
@@ -30,6 +32,14 @@
 - 인벤토리 UI 갱신 방식: UInventoryGridWidget이 패널별로 InventoryComponent의 OnChangeItem을 구독하고 SlotLayer에 동적으로 생성한 배경 위에 ItemLayer의 아이템 위젯을 배치한다. 아이템 하나당 위젯 하나를 사용하고 회전한 점유 크기와 칸 간격을 반영한다. 팝업을 닫으면 구독을 해제한다.
 - 인벤토리 초기화: BeginPlay에서 초기 Items의 ID와 배치를 정리한다. 배치 실패 및 유효하지 않은 항목은 UnplacedInitialItems에 분리한다. 그리드는 실제 배치 좌표만 표시하고 아이템 위젯이 우클릭으로 OnSlotSelected를 전달한다.
 - 드래그 데이터: UInventoryItemWidget이 좌클릭 시점의 로컬 좌표를 기록하고 드래그 감지 시 잡은 칸과 InstanceId로 작업을 초기화한다. 별도 표시 위젯을 사용하고 종료 이벤트에서 원본 투명도를 복구한다. ESC는 Slate가 처리하며 원본 변경과 그리드 해제 시 해당 위젯의 활성 작업만 취소한다. UInventoryDragDropOperation은 원본 그리드와 컴포넌트를 약하게 참조한다. TryGetSourceItem은 InstanceId로 현재 데이터를 다시 찾아 원본 연결, 정의, 수량, 위치, 크기, 회전 상태를 확인한다. 인벤토리 데이터는 변경하지 않는다.
+
+### WBP_Main 좌하단 HUD
+
+`Vitals`가 전체 위치를 결정한다. 왼쪽 `InfectionGroup`은 원, `BiohazardMark`, 감염도 현재값과 최대값을 묶는다. 오른쪽 `VitalsRight`는 위쪽 상태 아이콘 행 `StatusRow`와 아래쪽 `HealthGroup`을 묶는다. `HealthGroup` 안에서 `HealthTrack`은 배경을 채우고 `HealthSegments`는 `HealthBar`와 `HealthValue`를 함께 배치한다.
+
+### WBP_Main 우하단 HUD
+
+`Loadout`은 화면 오른쪽 아래에 고정된다. 위쪽 `ActionRow`에는 `SkillGroup`(SkillSlotQ, SkillSlotE)과 `QuickSlot3`이 있다. 아래쪽 `WeaponRow`에는 `WeaponSlot1`과 `WeaponSlot2`가 있다. 모든 슬롯은 틀과 키만 표시하며 `QuickCount`는 숨겨져 있다.
 
 ## 3. 기술 정책
 - C++ / Blueprint 경계: [직접 작성]

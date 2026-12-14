@@ -3,6 +3,10 @@
 #include "InventoryComponent.h"
 #include "SoullikePlayerController.h"
 #include "Blueprint/GameViewportSubsystem.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
+#include "EnhancedInputSubsystems.h"
+#include "Engine/LocalPlayer.h"
+#include "InputAction.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PawnMovementComponent.h"
@@ -45,7 +49,7 @@ UPopupWidgetBase* UUIManagerComponent::OpenPopup(EPopupType Type)
 bool UUIManagerComponent::OpenInteractInventory(UInventoryComponent* TargetInventory)
 {
     const ASoullikePlayerController* PC = Cast<ASoullikePlayerController>(GetOwner());
-    if (!PC || !PC->IsViewingLoot(TargetInventory))
+    if (!PC || HasOpenPopups() || !PC->IsViewingLoot(TargetInventory))
         return false;
     return OpenPopupInternal(EPopupType::InteractInventory, TargetInventory) != nullptr;
 }
@@ -105,11 +109,17 @@ UPopupWidgetBase* UUIManagerComponent::OpenPopupInternal(EPopupType Type, UInven
 
 void UUIManagerComponent::TogglePopup(EPopupType Type)
 {
-    UPopupWidgetBase* Popup = PopupInstances.FindRef(Type);
-    if (Popup && OpenPopupStack.Contains(Popup))
-        ClosePopup(Popup);
-    else
+    // Shortcuts never replace a screen or dismiss a popup underneath a modal.
+    if (OpenPopupStack.IsEmpty())
+    {
         OpenPopup(Type);
+        return;
+    }
+    UPopupWidgetBase* Top = OpenPopupStack.Last();
+    const bool bLootTab = Type == EPopupType::Inventory
+        && Top == PopupInstances.FindRef(EPopupType::InteractInventory);
+    if ((Top == PopupInstances.FindRef(Type) || bLootTab) && !UWidgetBlueprintLibrary::IsDragDropping())
+        ClosePopup(Top);
 }
 
 void UUIManagerComponent::ClosePopup(UPopupWidgetBase* Popup)
@@ -139,6 +149,30 @@ void UUIManagerComponent::CloseAllPopups()
 void UUIManagerComponent::ToggleInventory()
 {
     TogglePopup(EPopupType::Inventory);
+}
+
+bool UUIManagerComponent::HandlePopupShortcut(UPopupWidgetBase* Popup, const FKeyEvent& KeyEvent)
+{
+    if (OpenPopupStack.IsEmpty() || OpenPopupStack.Last() != Popup)
+        return false;
+    if (KeyEvent.GetKey() == EKeys::Escape)
+    {
+        if (UWidgetBlueprintLibrary::IsDragDropping())
+            return false;
+        if (Popup == PopupInstances.FindRef(EPopupType::Confirmation) && !KeyEvent.IsRepeat())
+            Popup->RequestClose();
+        return true;
+    }
+
+    // Slate can consume Tab for focus navigation before Enhanced Input sees it.
+    ASoullikePlayerController* PC = Cast<ASoullikePlayerController>(GetOwner());
+    ULocalPlayer* Local = PC ? PC->GetLocalPlayer() : nullptr;
+    auto* Input = Local ? Local->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>() : nullptr;
+    if (!Input || !PC->UIAction || !Input->QueryKeysMappedToAction(PC->UIAction).Contains(KeyEvent.GetKey()))
+        return false;
+    if (!KeyEvent.IsRepeat())
+        ToggleInventory();
+    return true;
 }
 
 void UUIManagerComponent::RefreshBackgroundBlur(APlayerController* PC)
@@ -180,7 +214,8 @@ void UUIManagerComponent::RefreshPopupState()
             bOwnsInputState = true;
             PC->SetIgnoreMoveInput(true);
             PC->SetIgnoreLookInput(true);
-            PC->FlushPressedKeys();
+            if (ASoullikePlayerController* Controller = Cast<ASoullikePlayerController>(PC))
+                Controller->RefreshInputContexts();
             if (APawn* Pawn = PC->GetPawn())
             {
                 if (UPawnMovementComponent* Movement = Pawn->GetMovementComponent())
@@ -201,7 +236,8 @@ void UUIManagerComponent::RefreshPopupState()
             }
         }
         UPopupWidgetBase* Top = OpenPopupStack.Last();
-        FInputModeUIOnly InputMode;
+        FInputModeGameAndUI InputMode;
+        InputMode.SetHideCursorDuringCapture(false);
         InputMode.SetWidgetToFocus(Top->TakeWidget());
         InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
         PC->SetInputMode(InputMode);
@@ -214,7 +250,8 @@ void UUIManagerComponent::RefreshPopupState()
         PC->SetIgnoreLookInput(false);
         // This manager is owned by the gameplay controller, whose baseline is GameOnly.
         PC->SetInputMode(FInputModeGameOnly());
-        PC->FlushPressedKeys();
+        if (ASoullikePlayerController* Controller = Cast<ASoullikePlayerController>(PC))
+            Controller->RefreshInputContexts();
         PC->bShowMouseCursor = bPreviousMouseCursor;
         bOwnsInputState = false;
     }

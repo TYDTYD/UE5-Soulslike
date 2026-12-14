@@ -5,8 +5,8 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "Camera/CameraComponent.h"
 #include "EnhancedInputComponent.h"
-#include "EnhancedInputSubsystems.h"
-#include "Engine/LocalPlayer.h"
+#include "SoullikePlayerController.h"
+#include "UIManagerComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "InputActionValue.h"
@@ -77,7 +77,7 @@ void APlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 			Input->BindAction(LookAction, ETriggerEvent::Triggered, this, &APlayerCharacter::Look);
 		if (JumpAction)
 		{
-			Input->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
+			Input->BindAction(JumpAction, ETriggerEvent::Started, this, &APlayerCharacter::StartJumpInput);
 			Input->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
 			Input->BindAction(JumpAction, ETriggerEvent::Canceled, this, &ACharacter::StopJumping);
 		}
@@ -90,20 +90,8 @@ void APlayerCharacter::PawnClientRestart()
 {
 	Super::PawnClientRestart();
 
-	if (APlayerController* PlayerController = Cast<APlayerController>(Controller))
-	{
-		if (ULocalPlayer* LocalPlayer = PlayerController->GetLocalPlayer())
-		{
-			if (UEnhancedInputLocalPlayerSubsystem* Subsystem = LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
-			{
-				// Do not clear other contexts (for example UI or controller mappings).
-				if (DefaultMappingContext && !Subsystem->HasMappingContext(DefaultMappingContext))
-					Subsystem->AddMappingContext(DefaultMappingContext, 0);
-				if (MouseLookMappingContext && !Subsystem->HasMappingContext(MouseLookMappingContext))
-					Subsystem->AddMappingContext(MouseLookMappingContext, 0);
-			}
-		}
-	}
+	if (ASoullikePlayerController* PC = Cast<ASoullikePlayerController>(Controller))
+		PC->RefreshInputContexts();
 }
 
 void APlayerCharacter::Move(const FInputActionValue& Value)
@@ -127,11 +115,21 @@ void APlayerCharacter::Look(const FInputActionValue& Value)
 	AddControllerPitchInput(LookAxis.Y);
 }
 
+// Context rebuilds are deferred, so a popup may already be open in this input frame.
+bool APlayerCharacter::CanProcessGameplayInput() const
+{
+	const ASoullikePlayerController* PC = Cast<ASoullikePlayerController>(Controller);
+	return Controller && (!PC || !PC->UIManagerComponent || !PC->UIManagerComponent->HasOpenPopups());
+}
+
+void APlayerCharacter::StartJumpInput()
+{
+	if (CanProcessGameplayInput())
+		Jump();
+}
+
 void APlayerCharacter::Interact()
 {
-	if (!Controller)
-		return;
-
-	if (IsValid(PlayerInteractionComponent))
+	if (CanProcessGameplayInput() && IsValid(PlayerInteractionComponent))
 		PlayerInteractionComponent->TryInteract();
 }

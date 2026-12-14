@@ -76,8 +76,7 @@ void UInventoryItemWidget::NativeOnDragDetected(const FGeometry& InGeometry, con
         return;
 
     UInventoryDragDropOperation* Drag = NewObject<UInventoryDragDropOperation>();
-    if (!Drag->InitializeDrag(SourceGrid.Get(), Id, GrabOffset)
-        || Drag->OriginalPosition != DisplayedItem.GridPosition || Drag->bIsRotated != DisplayedItem.bIsRotated)
+    if (!Drag->InitializeDrag(SourceGrid.Get(), Id, GrabOffset) || Drag->OriginalPosition != DisplayedItem.GridPosition || Drag->bIsRotated != DisplayedItem.bIsRotated)
         return;
 
     FItemInstanceData CurrentItem;

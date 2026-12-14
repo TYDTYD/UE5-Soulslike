@@ -45,6 +45,22 @@ public:
 	TObjectPtr<class UInputAction> UIAction;
 
 private:
+	friend class UUIManagerComponent;
+	friend class APlayerCharacter;
+	void RefreshInputContexts();
+	void ClearInputContexts();
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<class UInputMappingContext> CombatMappingContext;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<class UInputMappingContext> SystemMappingContext;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UInputMappingContext> ActiveGameplayContext;
+
+	bool bInputContextsReady = false;
+
 	UFUNCTION(Server, Reliable)
 	void ServerRequestLoot(ALootContainerActor* Target);
 

@@ -19,6 +19,7 @@ UCLASS()
 class SOULLIKE_API APlayerCharacter : public ACharacter
 {
 	GENERATED_BODY()
+	friend class ASoullikePlayerController;
 
 public:
 	// Sets default values for this character's properties
@@ -30,13 +31,16 @@ protected:
 
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);
+	bool CanProcessGameplayInput() const;
+	void StartJumpInput();
 	void Interact();
 
 	// Assign the existing input assets in the character Blueprint's Class Defaults.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputMappingContext> DefaultMappingContext;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	// Legacy Blueprint reference only. Mouse2D now lives in IMC_Gameplay.
+	UPROPERTY(BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputMappingContext> MouseLookMappingContext;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")

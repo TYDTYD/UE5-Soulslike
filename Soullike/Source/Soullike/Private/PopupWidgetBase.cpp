@@ -1,5 +1,7 @@
 #include "PopupWidgetBase.h"
 #include "InputCoreTypes.h"
+#include "SoullikePlayerController.h"
+#include "UIManagerComponent.h"
 
 UPopupWidgetBase::UPopupWidgetBase(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
 {
@@ -49,6 +51,13 @@ void UPopupWidgetBase::FocusPopup()
 
 FReply UPopupWidgetBase::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& KeyEvent)
 {
+    if (ASoullikePlayerController* PC = Cast<ASoullikePlayerController>(GetOwningPlayer()))
+    {
+        if (PC->UIManagerComponent && PC->UIManagerComponent->HandlePopupShortcut(this, KeyEvent))
+            return FReply::Handled();
+        if (KeyEvent.GetKey() == EKeys::Escape)
+            return FReply::Unhandled();
+    }
     if (KeyEvent.GetKey() == EKeys::Escape || KeyEvent.GetKey() == EKeys::Gamepad_FaceButton_Right)
     {
         if (!KeyEvent.IsRepeat())

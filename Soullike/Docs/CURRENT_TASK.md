@@ -1,6 +1,7 @@
 # 현재 개발 상태
 
 - 최종 갱신: 2026-12-15
+- UIManagerComponent_Loadout.cpp로 파일명을 변경하고 테스트 클래스 AMyActor를 제거했다. 빌드 및 테스트 미실행.
 - 입력 IA 34개. IMC_Gameplay(0), Combat(10), UI(20), System(30). 1·2 선택, H 수납, UI의 3번 0.5초 Hold 후 마우스로 가리키고 놓아 선택, Combat의 4번은 선택된 스택 1개 감소와 OnQuickItemUsed 알림까지 구현. 체력 등 효과와 서버 아이템 동기화는 미구현.
 - 일반·루팅 화면의 플레이어 전용 무기 2칸과 빠른 슬롯(QuickSlotCount 기본 4, BP에서 1~12)을 추가했다. 전용 슬롯은 한 칸, 가방 복귀 시 원래 크기 적용. 독립형 팝업과 Tab 닫기, 드래그 ESC 취소 유지.
 - DT_ItemDefinition에 BaseballBat(1×4), Axe(2×3) 예시 추가. 아직 새 ItemType 필드를 에디터에서 저장할 수 없어 Unspecified 행은 이름으로 두 무기와 Bandage, Water를 분류한다. 초기 소지품은 변경하지 않았다.

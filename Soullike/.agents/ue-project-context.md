@@ -1,6 +1,6 @@
 # UE Project Context
 
-Soullike · UE 5.8.4 · EngineAssociation `5.8` · 2026-12-13
+Soullike · UE 5.8.4 · EngineAssociation `5.8` · 2027-01-01
 
 작업 규칙은 [AGENTS.md](../AGENTS.md), 현재 상태는 [CURRENT_TASK.md](../Docs/CURRENT_TASK.md), 설계와 네트워크 목표는 [ARCHITECTURE.md](../Docs/ARCHITECTURE.md)를 우선한다. 아래는 프로젝트 파일에서 확인한 구현 정보다.
 
@@ -15,6 +15,6 @@ Soullike · UE 5.8.4 · EngineAssociation `5.8` · 2026-12-13
 
 - [DefaultEngine.ini](../Config/DefaultEngine.ini) 기본 맵은 `/Game/Level/Title`, 전역 GameMode는 `/Game/GameMode/BP_FieldGameMode`, GameInstance는 `/Game/Level/BluePrint/BP_SoullikeGamemodeInstance`.
 - [DefaultGame.ini](../Config/DefaultGame.ini) Asset Manager의 Map 검색 경로는 `/Game/Maps`(에디터 전용). PrimaryAssetLabel은 `/Game`, GameFeatureData는 AlwaysCook.
-- [DefaultInput.ini](../Config/DefaultInput.ini) Enhanced Input 사용. `APlayerCharacter`가 DefaultMappingContext와 MouseLookMappingContext(우선순위 0), `ASoullikePlayerController`가 UIMappingContext(10)를 등록한다.
+- [DefaultInput.ini](../Config/DefaultInput.ini) Enhanced Input 사용. `ASoullikePlayerController`가 Gameplay(0), Combat(10), UI(20), System(30)을 관리한다. 팝업 중에는 Combat과 System을 해제하며 Combat은 플레이어 Pawn이 필요하다.
 - 상호작용과 인벤토리는 `UInteractionComponent`, `IInteractionTarget`, `AItemPickupActor`, `UInventoryComponent`를 참고한다. 기존 UMG 연동에는 `UUIManagerComponent`, `UPopupWidgetBase`, `UInventoryWidget`, `UInventoryItemWidget`이 있다.
-- C++에 `AFieldGameMode`, `USoullikeGameInstance`가 선언되어 있다. 위 Blueprint의 부모 클래스, 실제 서버 형태와 복제 방식은 미확인이다.
+- C++에 `AFieldGameMode`, `USoullikeGameInstance`가 선언되어 있다. 위 Blueprint의 부모 클래스, 목표 서버 구성의 배포 여부는 미확인이다. 인게임은 Unreal Dedicated Server, 로비·매치메이킹은 C# ASP 서버, 로그인은 C# 서버와 Steam API 연동이 목표다.

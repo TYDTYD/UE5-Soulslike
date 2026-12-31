@@ -9,3 +9,7 @@ approval_mode = "approve"
 
 [mcp_servers.unreal-mcp.tools.call_tool]
 approval_mode = "approve"
+
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 3

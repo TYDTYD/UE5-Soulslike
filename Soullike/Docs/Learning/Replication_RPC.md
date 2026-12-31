@@ -39,16 +39,16 @@ sequenceDiagram
     end
 ```
 
-1. [InteractionComponent.cpp](../Source/Soullike/Private/InteractionComponent.cpp)의 `TryInteract()`가 현재 상호작용 대상을 선택한다. 금고의 `Interact_Implementation()`은 플레이어 컨트롤러의 `RequestLoot()`을 호출한다.
-2. [SoullikePlayerController.cpp](../Source/Soullike/Private/SoullikePlayerController.cpp)의 `RequestLoot()`은 로컬 상태를 확인하고 서버에 요청한다. 원격 클라이언트에서 반환값이 true여도 아직 승인 전일 수 있다.
-3. 서버가 자신의 월드에서 상호작용 대상을 다시 계산한다. [LootContainerActor.cpp](../Source/Soullike/Private/LootContainerActor.cpp)의 `TryStartLooting()`은 사용 가능 여부를 다시 확인한 뒤 사용자를 기록한다. 동시에 두 요청이 도착해도 먼저 성공한 요청이 사용 상태를 바꾼다.
-4. 승인받은 컨트롤러의 `ClientOpenLoot_Implementation()`이 대상과 세션을 저장한다. [UIManagerComponent.cpp](../Source/Soullike/Private/UIManagerComponent.cpp)의 `OpenInteractInventory()`는 승인된 대상인지 확인하고 팝업을 연다. [InteractInventoryWidget.cpp](../Source/Soullike/Private/InteractInventoryWidget.cpp)가 플레이어와 금고의 인벤토리를 각각 그리드에 연결한다.
+1. [InteractionComponent.cpp](../../Source/Soullike/Private/InteractionComponent.cpp)의 `TryInteract()`가 현재 상호작용 대상을 선택한다. 금고의 `Interact_Implementation()`은 플레이어 컨트롤러의 `RequestLoot()`을 호출한다.
+2. [SoullikePlayerController.cpp](../../Source/Soullike/Private/SoullikePlayerController.cpp)의 `RequestLoot()`은 로컬 상태를 확인하고 서버에 요청한다. 원격 클라이언트에서 반환값이 true여도 아직 승인 전일 수 있다.
+3. 서버가 자신의 월드에서 상호작용 대상을 다시 계산한다. [LootContainerActor.cpp](../../Source/Soullike/Private/LootContainerActor.cpp)의 `TryStartLooting()`은 사용 가능 여부를 다시 확인한 뒤 사용자를 기록한다. 동시에 두 요청이 도착해도 먼저 성공한 요청이 사용 상태를 바꾼다.
+4. 승인받은 컨트롤러의 `ClientOpenLoot_Implementation()`이 대상과 세션을 저장한다. [UIManagerComponent.cpp](../../Source/Soullike/Private/UIManagerComponent.cpp)의 `OpenInteractInventory()`는 승인된 대상인지 확인하고 팝업을 연다. [InteractInventoryWidget.cpp](../../Source/Soullike/Private/InteractInventoryWidget.cpp)가 플레이어와 금고의 인벤토리를 각각 그리드에 연결한다.
 
 현재 거부 전용 RPC나 안내 문구는 없다. 거부되면 창이 열리지 않는다. 승인 RPC와 금고의 복제 값은 서로 다른 Actor를 통해 전달되므로 어느 쪽이 먼저 보일지 가정하지 않는다.
 
 ## 2. RPC 선언을 읽는 법
 
-[SoullikePlayerController.h](../Source/Soullike/Public/SoullikePlayerController.h)에서 `UFUNCTION(Server, Reliable)`을 찾는다. 호출하는 쪽에서는 `ServerRequestLoot(Target)`을 쓰고 실제 수신 처리는 CPP의 `ServerRequestLoot_Implementation`에 작성한다. 직접 `_Implementation`을 호출하면 UE의 RPC 전달 경로를 건너뛴다.
+[SoullikePlayerController.h](../../Source/Soullike/Public/SoullikePlayerController.h)에서 `UFUNCTION(Server, Reliable)`을 찾는다. 호출하는 쪽에서는 `ServerRequestLoot(Target)`을 쓰고 실제 수신 처리는 CPP의 `ServerRequestLoot_Implementation`에 작성한다. 직접 `_Implementation`을 호출하면 UE의 RPC 전달 경로를 건너뛴다.
 
 | 함수 | 호출 → 실행 | 전달하는 내용 |
 |---|---|---|
@@ -63,7 +63,7 @@ sequenceDiagram
 
 ## 3. Replication이 실제로 복사하는 값
 
-[LootContainerActor.h](../Source/Soullike/Public/LootContainerActor.h)와 [구현 파일](../Source/Soullike/Private/LootContainerActor.cpp)을 아래 순서로 읽으면 된다.
+[LootContainerActor.h](../../Source/Soullike/Public/LootContainerActor.h)와 [구현 파일](../../Source/Soullike/Private/LootContainerActor.cpp)을 아래 순서로 읽으면 된다.
 
 | 코드 | 의미 |
 |---|---|
@@ -93,7 +93,7 @@ B는 금고가 사용 중이라는 값을 받아 `CanInteract()`에서 대상 �
 
 금고 접근 권한과 인벤토리 내용은 분리되어 있다. 현재 루팅 관련 복제 속성은 `bInUse`다. `Items`, 수량, 위치, 스택 변경은 네트워크로 복제되지 않는다. 초기 아이템 GUID도 각 실행 환경에서 발급한다.
 
-Phase 3의 [InventoryComponent.cpp](../Source/Soullike/Private/InventoryComponent.cpp)는 같은 실행 환경에서 수량과 위치를 바꾸고 로컬 이벤트를 보낸다. 플레이어와 금고 사이의 이전은 금고 사용 권한을 서버에서 확인하므로 원격 클라이언트에서 직접 실행할 수 없다. 향후 멀티플레이에서는 서버가 관리하는 아이템 ID, 이전 요청 검증, 결과 동기화가 추가로 필요하다.
+Phase 3의 [InventoryComponent.cpp](../../Source/Soullike/Private/InventoryComponent.cpp)는 같은 실행 환경에서 수량과 위치를 바꾸고 로컬 이벤트를 보낸다. 플레이어와 금고 사이의 이전은 금고 사용 권한을 서버에서 확인하므로 원격 클라이언트에서 직접 실행할 수 없다. 향후 멀티플레이에서는 서버가 관리하는 아이템 ID, 이전 요청 검증, 결과 동기화가 추가로 필요하다.
 
 현재 RPC는 UE 네트워크 기능이다. 별도 TCP/UDP 서버를 도입할 때는 이 문서의 요청·승인·종료 흐름을 참고하되 패킷 형식, 객체 ID, 송수신 처리를 별도로 구현해야 한다.
 

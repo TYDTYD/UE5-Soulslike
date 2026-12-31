@@ -32,5 +32,5 @@
 - 잘못된 초기 항목이나 공간 부족 항목은 런타임 UnplacedInitialItems에 보관하고 경고한다. 자동 재시도는 없다.
 - 우클릭은 OnSlotSelected를 유지한다. 좌클릭 후 드래그 감지 시 원본을 반투명하게 만들고 별도 아이템 위젯을 표시한다. 종료나 위젯 재사용 시 원본 표시를 복구한다.
 - 종료 및 팝업 실패, 거리 이탈, 대상 파괴, Pawn 소유 해제, 컨트롤러 종료 시 반환한다. 소유를 유지하는 사망 이벤트는 아직 없으므로 도입 시 서버에서 ReleaseLoot 호출이 필요하다.
-- UInventoryComponent는 점유 칸 조회, 드롭 판정, 스택 일부·전체 합치기와 플레이어 ↔ 사용 중인 금고 간 이전을 지원한다. 금고 사용 상태만 복제하며 아이템 동기화와 별도 TCP/UDP 서버 연동은 미구현이다. [RPC와 복제 설명](AI_Generated_Context_Replication_RPC.md)
+- UInventoryComponent는 점유 칸 조회, 드롭 판정, 스택 일부·전체 합치기와 플레이어 ↔ 사용 중인 금고 간 이전을 지원한다. 금고 사용 상태만 복제하며 아이템 동기화와 별도 TCP/UDP 서버 연동은 미구현이다. [RPC와 복제 설명](Learning/Replication_RPC.md)
 
